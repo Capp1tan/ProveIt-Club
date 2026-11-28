@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 446 526" fill="none">
+  <defs>
+    <linearGradient id="plum" x1="150" y1="112" x2="300" y2="432" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#824875"/>
+      <stop offset="1" stop-color="#63345F"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="76" y1="70" x2="342" y2="405" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9061C8"/>
+      <stop offset="1" stop-color="#7652AE"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="150" y1="80" x2="345" y2="110" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D4AD72"/>
+      <stop offset=".55" stop-color="#E8C68D"/>
+      <stop offset="1" stop-color="#D7AE6D"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#violet)" d="M151 58C114 63 72 79 71 111c-1 29 31 52 54 79 21 25 34 52 49 83-9-37-24-70-43-100-18-28-24-49-15-71 7-17 20-32 35-44Z"/>
+  <path fill="url(#violet)" d="M101 186c18 32 38 65 48 103 13 49 5 94-13 144 36-39 58-91 52-141-5-42-34-79-87-106Z"/>
+  <path fill="url(#violet)" d="M344 155c-27 39-56 73-72 116-21 56-9 111 24 162-13-48-13-91-4-130 10-44 31-89 52-148Z"/>
+  <path fill="url(#plum)" d="M124 101c87-8 201-39 260-80-11 53-52 106-89 158-36 50-59 97-60 145-1 40 22 79 61 108H140c37-44 53-81 52-123-1-53-23-100-45-140-17-29-27-50-23-68Z"/>
+  <path fill="url(#gold)" d="M124 99C222 90 333 59 384 20c-1 10-5 19-10 27-65 35-166 59-249 63-5-3-9-6-11-11Z"/>
+  <path fill="#F8F1E7" d="M124 99c2 5 6 8 11 11 83-4 184-28 239-57l-3 8c-60 31-155 54-239 57-5-6-8-12-8-19Z"/>
+  <path fill="url(#gold)" d="m140 431 156 1 17 19H127l13-20Z"/>
+  <path fill="url(#plum)" d="M127 449h186c8 0 14 7 14 15v4c0 8-7 14-15 14H127c-9 0-16-7-16-16s7-17 16-17Z"/>
+</svg>

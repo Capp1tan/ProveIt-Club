@@ -122,7 +122,7 @@ function AppLayout() {
     <div className="react-app">
       <header className="react-topbar">
         <Link className="react-brand" to="/" aria-label="ProveIt Club, inicio">
-          <span className="react-mark" aria-hidden="true">P</span>
+          <img className="react-mark" src="/proveit-mark.svg" alt="" aria-hidden="true" />
           <span>prove<span className="react-brand-dot">.</span>it<small>CLUB</small></span>
         </Link>
         <nav aria-label="Navegación principal">

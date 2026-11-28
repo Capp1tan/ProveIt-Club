@@ -54,6 +54,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111521" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="description" content="Organizá torneos de videojuegos, deportes y juegos de mesa. Invitá a tus rivales, armá desafíos y seguí tus ligas y logros en ProveIt Club." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://proveitclub.win/" />
@@ -76,7 +77,7 @@
       #proveit-boot.is-hidden { opacity: 0; pointer-events: none; }
       #proveit-boot .boot-panel { display: grid; justify-items: center; gap: 18px; padding: 28px; }
       #proveit-boot .boot-brand { display: flex; align-items: center; gap: 12px; font: 700 24px/1 system-ui, sans-serif; letter-spacing: -.7px; }
-      #proveit-boot .boot-mark { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 13px; background: linear-gradient(140deg, #9298ff, #555df0); color: #fff; font-size: 21px; }
+      #proveit-boot .boot-mark { display: block; width: 40px; height: 48px; object-fit: contain; }
       #proveit-boot .boot-brand small { display: block; margin-top: 5px; color: #a5a9ff; font-size: 8px; letter-spacing: 4px; text-align: right; }
       #proveit-boot .boot-status { margin: 0; color: #b9c1d4; font: 500 14px/1.4 system-ui, sans-serif; }
       #proveit-boot .boot-progress { width: min(240px, 58vw); height: 4px; overflow: hidden; border-radius: 10px; background: #ffffff18; }
@@ -90,7 +91,7 @@
   </head>
   <body>
     <div id="proveit-boot" role="status" aria-live="polite" aria-label="Cargando ProveIt Club">
-      <div class="boot-panel"><div class="boot-brand"><span class="boot-mark" aria-hidden="true">P</span><span>prove.it<small>CLUB</small></span></div><p class="boot-status">Preparando ProveIt…</p><div class="boot-progress" role="progressbar" aria-label="Carga inicial de ProveIt Club" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><span class="boot-progress-fill"></span></div></div>
+      <div class="boot-panel"><div class="boot-brand"><img class="boot-mark" src="/proveit-mark.svg" alt="" aria-hidden="true" /><span>prove.it<small>CLUB</small></span></div><p class="boot-status">Preparando ProveIt…</p><div class="boot-progress" role="progressbar" aria-label="Carga inicial de ProveIt Club" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><span class="boot-progress-fill"></span></div></div>
     </div>
     <div id="root" aria-hidden="true"></div>
     <script type="module" src="/src/react-app/main.jsx"></script>
