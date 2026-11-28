@@ -24,6 +24,9 @@ export function authErrorMessage(error, context = '') {
   if (text.includes('ya hay un registro en curso') || text.includes('registration is in progress')) {
     return 'Ya hay un registro pendiente con ese correo. Revisá tu bandeja y spam; si no llegó el código, esperá unos minutos e intentá de nuevo.';
   }
+  if (text.includes('cuenta creada con google') || text.includes('no tiene una contraseña de proveit')) {
+    return 'Ese correo ya está registrado con Google. Ingresá con «Continuar con Google»; esa cuenta no tiene una contraseña de ProveIt.';
+  }
   if (text.includes('ya tiene una cuenta') || text.includes('email already exists') || text.includes('usernameexists') || text.includes('aliasexists')) {
     return 'Ese correo ya tiene una cuenta. Ingresá con el método que usaste al crearla o recuperá el acceso.';
   }
@@ -38,7 +41,9 @@ export function authErrorMessage(error, context = '') {
   if (text.includes('codemismatch')) return context.includes('signup') ? 'El código de verificación no coincide. Revisalo e intentá de nuevo.' : 'El código de recuperación no coincide. Revisalo e intentá de nuevo.';
   if (text.includes('expiredcode')) return 'Ese código venció. Solicitá uno nuevo y usalo apenas llegue.';
   if (text.includes('limitexceeded') || text.includes('toomanyrequests')) return 'Se hicieron demasiados intentos. Esperá un rato y volvé a probar.';
-  if (text.includes('notauthorized') || text.includes('incorrect username or password')) return 'El correo o la contraseña no coinciden. Revisalos o recuperá tu contraseña.';
+  if (text.includes('notauthorized') || text.includes('incorrect username or password')) return context === 'credentials'
+    ? 'El correo o la contraseña no coinciden. Si creaste esa cuenta con Google, ingresá con «Continuar con Google»; la contraseña de Google no funciona en este formulario.'
+    : 'El correo o la contraseña no coinciden. Revisalos o recuperá tu contraseña.';
   if (text.includes('network') || text.includes('failed to fetch')) return 'No pudimos conectar con el servicio de cuentas. Revisá tu conexión e intentá de nuevo.';
   if (context === 'reset-request') return 'No pudimos iniciar la recuperación ahora. Esperá un momento e intentá de nuevo.';
   if (context === 'signup' && (text.includes('presignup') || text.includes('userlambda'))) return 'No pudimos completar el registro. Revisá tus datos; si el problema continúa, escribinos.';

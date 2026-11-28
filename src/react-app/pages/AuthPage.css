@@ -5,6 +5,8 @@
 .react-auth-google { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; gap: 11px; border: 1px solid var(--line); border-radius: 11px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .react-auth-google b { color: #4285f4; font-size: 19px; }
 .react-auth-google:disabled { opacity: .65; cursor: progress; }
+.react-auth-provider-hint { margin: -4px 0 2px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.react-auth-provider-hint strong { color: var(--text); }
 .react-auth-divider { display: flex; align-items: center; gap: 12px; margin: 19px 0; color: var(--muted); font-size: 12px; }
 .react-auth-divider::before,.react-auth-divider::after { height: 1px; flex: 1; background: var(--line); content: ''; }
 .react-auth-form { display: grid; gap: 16px; }

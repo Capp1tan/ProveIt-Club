@@ -14,7 +14,12 @@ export const handler=async(event:Event)=>{
  // Se revisan también las cuentas antiguas, cuyos correos conservaron mayúsculas.
  let token:string|undefined;
  do{const page=await cognito.send(new ListUsersCommand({UserPoolId:event.userPoolId,Limit:60,PaginationToken:token}));
-  if(page.Users?.some(u=>u.Username!==event.userName && u.Attributes?.find(a=>a.Name==='email')?.Value?.trim().toLowerCase()===email))throw new Error('Este correo ya tiene una cuenta en ProveIt. Usá su método de ingreso original o recuperá la contraseña. Para vincular Google, contactá a administración.');token=page.PaginationToken;
+  const existing=page.Users?.find(u=>u.Username!==event.userName && u.Attributes?.find(a=>a.Name==='email')?.Value?.trim().toLowerCase()===email);
+  if(existing){
+   if(native && existing.UserStatus==='EXTERNAL_PROVIDER' && existing.Username?.startsWith('Google_'))throw new Error('Este correo ya tiene una cuenta creada con Google. Para ingresar, elegí Continuar con Google. Esa cuenta no tiene una contraseña de ProveIt.');
+   throw new Error('Este correo ya tiene una cuenta en ProveIt. Ingresá con el método que usaste al crearla.');
+  }
+  token=page.PaginationToken;
  }while(token);
  // La reserva atómica cubre altas simultáneas (email y Google). La expiración breve
  // permite reintentar pronto si Cognito rechaza el alta después de ejecutar el trigger.
