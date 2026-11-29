@@ -79,7 +79,7 @@ paginado; con crecimiento conviene sustituirlo por índices/eventos persistentes
 - `src/profile-leagues.js`: identidad, liga y ambos historiales.
 - `src/profile-ui.js` y `src/profile-public.js`: integración propia/ajena.
 - `leagues.css`: disposición, tamaño de símbolos y adaptación al móvil.
-- `public/leagues/principiante.svg`, `ascendente.svg`, `maestro.svg` y `elite.svg`: emblemas individuales por liga; las divisiones comparten el emblema de su categoría.
+- `public/leagues/principiante.png`, `ascendente.png`, `maestro.png` y `elite.png`: emblemas individuales por liga; las divisiones comparten el emblema de su categoría.
 - `public/leagues/profile-background.webp`: paisaje compartido del perfil.
 
 Los gráficos se generaron con la herramienta integrada de imágenes y se
