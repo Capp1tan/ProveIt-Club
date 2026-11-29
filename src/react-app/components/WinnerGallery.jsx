@@ -58,7 +58,7 @@ function WinnerPhotoCard({ photo, virtualPosition, distance, depth, x, scale, ro
   );
 }
 
-export default function WinnerGallery({ photos: galleryPhotos = emptyPhotos }) {
+export default function WinnerGallery({ photos: galleryPhotos = emptyPhotos, onActivePhotoChange }) {
   const galleryId = useId();
   const galleryRef = useRef(null);
   const dialogRef = useRef(null);
@@ -84,6 +84,9 @@ export default function WinnerGallery({ photos: galleryPhotos = emptyPhotos }) {
   const [celebrationKey, setCelebrationKey] = useState(0);
   const selectedIndex = photos.length ? ((activePosition % photos.length) + photos.length) % photos.length : 0;
   const selectedPhoto = photos[selectedIndex];
+  useEffect(() => {
+    if (selectedPhoto) onActivePhotoChange?.(selectedPhoto);
+  }, [selectedPhoto, onActivePhotoChange]);
   const positions = photos.length ? Array.from({ length: 7 }, (_, slot) => {
     const distance = slot - 3;
     const virtualPosition = activePosition + distance;

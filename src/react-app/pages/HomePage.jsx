@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { homeActivity, latestChampion } from '../../../shared/home-activity.ts';
 import { listClubTournaments } from '../../tournaments-api.js';
@@ -40,11 +41,16 @@ export default function HomePage() {
   const [activityState, setActivityState] = useState('loading');
   const [championAvatar, setChampionAvatar] = useState('');
   const [galleryPhotos, setGalleryPhotos] = useState([]);
+  const [activeGalleryPhoto, setActiveGalleryPhoto] = useState(null);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const activities = useMemo(() => homeActivity(rows), [rows]);
   const champion = useMemo(() => latestChampion(rows), [rows]);
+  const syncGalleryPhoto = useCallback((photo) => setActiveGalleryPhoto(photo), []);
+  const featuredPhoto = galleryPhotos.length
+    ? galleryPhotos.find((photo) => photo.id === activeGalleryPhoto?.id) || galleryPhotos[2 % galleryPhotos.length]
+    : null;
 
   useEffect(() => {
     let alive = true;
@@ -160,12 +166,22 @@ export default function HomePage() {
         <h2 className="react-hall-heading"><Trophy /> Salón de la fama</h2>
         {champion ? <article className="react-champion-card has-feature">
           <div className="react-champion-copy">
-            <div className="react-champion-label">Último campeón</div>
-            <Link className="react-champion-name" to={`/perfil/${encodeURIComponent(champion.winnerProfileId)}`}><span className={championAvatar ? 'has-photo' : ''}>{championAvatar ? <img src={championAvatar} alt="" /> : Array.from(champion.winnerName)[0]}</span><strong>{champion.winnerName}</strong></Link>
-            <p>Ganó <b>{champion.name}</b>{champion.decidedAt && <> · {new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(champion.decidedAt))}</>}</p>
+            {featuredPhoto ? <>
+              <div className="react-champion-label">Ganador en la cascada</div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div className="react-gallery-featured-person" key={featuredPhoto.id || featuredPhoto.title} initial={{ opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -7 }} transition={{ duration: 0.24, ease: 'easeOut' }}>
+                  <strong>{featuredPhoto.title}</strong>
+                  <p>{featuredPhoto.detail ? <>Ganó <b>{featuredPhoto.detail}</b></> : 'Ganador de un torneo de ProveIt Club'}</p>
+                </motion.div>
+              </AnimatePresence>
+            </> : <>
+              <div className="react-champion-label">Último campeón</div>
+              <Link className="react-champion-name" to={`/perfil/${encodeURIComponent(champion.winnerProfileId)}`}><span className={championAvatar ? 'has-photo' : ''}>{championAvatar ? <img src={championAvatar} alt="" /> : Array.from(champion.winnerName)[0]}</span><strong>{champion.winnerName}</strong></Link>
+              <p>Ganó <b>{champion.name}</b>{champion.decidedAt && <> · {new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(champion.decidedAt))}</>}</p>
+            </>}
           </div>
           <aside className="react-champion-feature" aria-label={`Galería de momentos y reconocimientos del club. Último campeón: ${champion.winnerName}, torneo ${champion.name}`}>
-            <WinnerGallery photos={galleryPhotos} />
+            <WinnerGallery photos={galleryPhotos} onActivePhotoChange={syncGalleryPhoto} />
           </aside>
         </article>
           : <article className="react-champion-card is-empty"><Trophy /><h3>{activityState === 'guest' ? 'Tu próxima victoria puede quedar acá' : activityState === 'error' ? 'No pudimos cargar al último campeón' : 'El salón está vacío'}</h3><p>{activityState === 'guest' ? 'Ingresá para conocer a los campeones del club.' : activityState === 'error' ? 'Intentá nuevamente en unos momentos.' : 'El primero que gane un torneo queda acá. ¿Vas a ser vos?'}</p>{activityState === 'guest' ? <Link className="react-secondary" to="/ingresar">Ingresar ↗</Link> : <Link className="react-secondary" to="/crear-torneo">Crear torneo ↗</Link>}</article>}

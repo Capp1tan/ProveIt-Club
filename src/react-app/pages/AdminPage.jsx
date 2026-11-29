@@ -110,8 +110,8 @@ function WinnerPhotoManager() {
     <form className="react-admin-form" onSubmit={(event) => void submit(event)}>
       <label>Foto JPG, PNG o WebP<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
       {preview ? <div className="react-admin-gallery-preview"><img src={preview} alt="Vista previa recortada como se verá en la galería" /></div> : <div className="react-admin-gallery-preview react-admin-gallery-preview-empty">La vista previa aparecerá aquí</div>}
-      <label>Título<input required minLength={2} maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ejemplo: Ganador del torneo de pádel" /></label>
-      <label>Detalle opcional<input maxLength={160} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="Ejemplo: Copa de primavera · 2026" /></label>
+      <label>Nombre del ganador<input required minLength={2} maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ejemplo: Capitán" /></label>
+      <label>Torneo ganado<input maxLength={160} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="Ejemplo: Copa de primavera · 2026" /></label>
       <button className="react-admin-primary" disabled={busy || !file}>{busy ? 'Guardando…' : 'Agregar foto'}</button>
       <p role="status">{message || 'La foto se optimiza y se muestra dentro del marco sin estirarse.'}</p>
     </form>
