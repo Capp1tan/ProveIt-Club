@@ -2,6 +2,7 @@ import {communityAction} from './community-api.js';
 import {avatarUrl} from './auth-client.js';
 import {badgeElements,decorateAvatar} from './badges.js';
 import {socialLinks} from './profile-components.js';
+import {leagueEmblem} from './league-emblems.js';
 import '../leagues.css';
 
 const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
@@ -25,8 +26,7 @@ export function profileIdentity(profile){
 }
 
 function symbol(categoryIndex){
- const el=node('span','','league-symbol');el.setAttribute('aria-hidden','true');
- el.style.backgroundPosition=((categoryIndex%4)*100/3)+'% 0%';return el;
+ const el=node('img','','league-symbol'+(categoryIndex===3?' is-elite':''));el.src=leagueEmblem(categoryIndex);el.alt='';el.setAttribute('aria-hidden','true');return el;
 }
 function messagePanel(title,copy){const card=node('section','','league-panel');card.append(node('h2',title),node('p',copy));return card;}
 
