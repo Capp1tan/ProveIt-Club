@@ -65,7 +65,7 @@ export function profileProgress(profile,{own=false}={}){
    else{
     const labels=node('div','','league-history-labels');labels.setAttribute('aria-hidden','true');labels.append(node('span','TORNEO'),node('span','FECHA'),node('span','RESULTADO'));history.append(labels);
     const list=node('ul','','league-event-list');
-    for(const event of data.history){const li=node('li'),closed=event.roomClosed || (event.roomClosesAt && Date.now()>=event.roomClosesAt),link=node(closed?'article':'a','','league-event');
+    for(const [index,event] of data.history.entries()){const li=node('li'),closed=event.roomClosed || (event.roomClosesAt && Date.now()>=event.roomClosesAt),link=node(closed?'article':'a','','league-event');li.hidden=index>=4;
      if(!closed)link.href=clubPath('/torneo.html')+'?id='+encodeURIComponent(event.id);
      const identity=node('div','','league-event-identity'),image=node('img');image.className='league-event-image';image.loading='lazy';image.decoding='async';image.width=112;image.height=68;
      const fallback='/tournaments/'+(event.status==='COMPLETED'?'trophy':'arena')+'.svg';image.src=event.coverUrl || fallback;image.alt=event.coverUrl?'Portada de '+event.name:'';image.addEventListener('error',()=>{image.src=fallback;image.alt='';},{once:true});
@@ -81,6 +81,7 @@ export function profileProgress(profile,{own=false}={}){
      }
      list.append(li);
     }history.append(list);
+    if(data.history.length>4){const more=node('button','Ver más ('+(data.history.length-4)+')','league-action');more.type='button';more.setAttribute('aria-expanded','false');more.addEventListener('click',()=>{const expanded=more.getAttribute('aria-expanded')!=='true';more.setAttribute('aria-expanded',String(expanded));[...list.children].forEach((item,index)=>{item.hidden=!expanded&&index>=4;});more.textContent=expanded?'Ver menos':'Ver más ('+(data.history.length-4)+')';});history.append(more);}
     if(data.history.length===20)history.append(node('small','Se muestran las últimas 20 participaciones.'));
    }
    if(!data.achievements.length)achievements.append(node('p','Tus primeros logros aparecerán al completar torneos válidos.'));
