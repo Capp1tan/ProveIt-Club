@@ -9,8 +9,10 @@ export function latestChampion(rows:any[]) {
     .sort((a,b)=>(Date.parse(b.decidedAt || b.updatedAt || b.createdAt) || 0)-(Date.parse(a.decidedAt || a.updatedAt || a.createdAt) || 0))[0] || null;
 }
 export function homeActivity(rows:any[],now=Date.now()) {
-  return visibleHomeTournaments(rows).map(t=>{
+  return visibleHomeTournaments(rows).sort((a,b)=>Number(b.featured===true)-Number(a.featured===true) ||
+    (Date.parse(b.featuredAt || b.createdAt) || 0)-(Date.parse(a.featuredAt || a.createdAt) || 0)).map(t=>{
     const href='/torneo.html?id='+encodeURIComponent(t.id);
+    if(t.featured===true)return {id:t.id,tone:'featured',text:`Torneo destacado: ${t.name}`,href};
     if(t.status==='COMPLETED' && t.winnerProfileId && t.winnerName)return {id:t.id,tone:'gold',text:`${t.winnerName} ganó ${t.name}`,href:roomIsClosed(t,now)?'/torneos.html':href};
     if(tournamentIsLive(t,now))return {id:t.id,tone:'live',text:`En juego: ${t.name}`,href};
     const total=t.participantIds?.length || 0;

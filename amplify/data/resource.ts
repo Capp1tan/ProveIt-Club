@@ -94,6 +94,8 @@ const schema = a.schema({
     status: a.string().required(),
     deletedAt: a.datetime(),
     deletedBySub: a.string(),
+    featured: a.boolean(),
+    featuredAt: a.datetime(),
     // Opcionales para conservar los torneos anteriores; obligatorios al crear nuevos.
     arbitrationMode: a.string(),
     consentVersion: a.string(),

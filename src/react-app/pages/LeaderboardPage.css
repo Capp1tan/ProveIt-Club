@@ -1,0 +1,26 @@
+.react-ladder-page { max-width: 1240px; }
+.react-ladder-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 26px; }
+.react-ladder-heading h1 { margin: 0; }
+.react-ladder-heading p:last-child { max-width: 640px; color: var(--site-muted); line-height: 1.6; }
+.react-ladder-panel { padding: clamp(16px, 3vw, 28px); border: 1px solid var(--site-line); border-radius: 18px; background: var(--site-panel); }
+.react-ladder-toolbar { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 18px; color: var(--site-muted); font-size: 13px; }
+.react-ladder-toolbar label { display: flex; align-items: center; gap: 10px; color: var(--site-text); font-weight: 650; }
+.react-ladder-toolbar select { min-width: 170px; padding: 10px 12px; border: 1px solid var(--site-line); border-radius: 9px; background: var(--site-raised); color: var(--site-text); font: inherit; }
+.react-ladder-table-wrap { overflow-x: auto; border: 1px solid var(--site-line); border-radius: 12px; }
+.react-ladder-table { width: 100%; border-collapse: collapse; text-align: left; }
+.react-ladder-table th { padding: 13px 15px; background: var(--site-raised); color: var(--site-muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.react-ladder-table td { padding: 15px; border-top: 1px solid var(--site-line); color: var(--site-text); white-space: nowrap; }
+.react-ladder-table tbody tr:hover { background: color-mix(in srgb, var(--site-accent) 7%, transparent); }
+.react-ladder-table td a { color: inherit; font-weight: 700; text-decoration: none; }
+.react-ladder-table td a:hover { color: var(--site-accent); }
+.react-ladder-position { width: 64px; color: var(--site-muted)!important; font-variant-numeric: tabular-nums; }
+.react-ladder-points { font-weight: 750; font-variant-numeric: tabular-nums; }
+.react-ladder-table tr[data-league="Élite"] .react-ladder-points { color: #d9bd73; }
+.react-ladder-table tr[data-league="Maestro"] .react-ladder-points { color: #b7a0f2; }
+.react-ladder-message { padding: 20px 0; color: var(--site-muted); }
+.react-ladder-message button { margin-left: 8px; border: 0; background: none; color: var(--site-accent); cursor: pointer; font: inherit; }
+.react-ladder-pagination { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 18px; color: var(--site-muted); font-size: 13px; }
+.react-ladder-pagination button { min-height: 38px; padding: 8px 12px; border: 1px solid var(--site-line); border-radius: 9px; background: var(--site-raised); color: var(--site-text); font: inherit; cursor: pointer; }
+.react-ladder-pagination button:disabled { opacity: .48; cursor: not-allowed; }
+.react-ladder-footnote { margin: 18px 0 0; color: var(--site-muted); font-size: 12px; line-height: 1.6; }
+@media(max-width:640px) { .react-ladder-heading { align-items: start; } .react-ladder-toolbar { align-items: stretch; flex-direction: column; } .react-ladder-toolbar label { align-items: stretch; flex-direction: column; } .react-ladder-toolbar select { width: 100%; } .react-ladder-table { min-width: 680px; } }

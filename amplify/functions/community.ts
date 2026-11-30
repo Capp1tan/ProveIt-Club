@@ -5,7 +5,7 @@ import {S3Client,GetObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import {randomUUID} from 'node:crypto';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {assertActiveAccount,assertActiveTournament,roomDeadline,roomIsClosed} from './lifecycle';
-import {leagueProgress} from './leagues';
+import {leagueProgress,scoreLeagueEvents,ranks} from './leagues';
 import {coverAction} from './tournament-cover';
 import {drawChestReward} from '../../shared/chest-rewards';
 const s3=new S3Client({requestChecksumCalculation:'WHEN_REQUIRED'});
@@ -98,6 +98,29 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   // El historial y los logros de perfiles privados nunca salen hacia un no amigo.
   if(!await visible(p))return {hidden:true};
   return leagueProgress(db,p.id,owner(p));
+ }
+ if(a.action==='COMMUNITY_LEADERBOARD'){
+  const league=typeof a.status==='string'?a.status:'ALL';
+  const allowedLeagues=['ALL','Principiante','Ascendente','Maestro','Élite','Sin liga'];
+  if(!allowedLeagues.includes(league))throw new Error('Liga inválida.');
+  let profileKey,profiles:any[]=[];
+  do{const page=await db.send(new ScanCommand({TableName:env('PROFILE_TABLE_NAME'),ProjectionExpression:'id,#owner,nickname,visibility',ExpressionAttributeNames:{'#owner':'owner'},ExclusiveStartKey:profileKey}));profiles.push(...(page.Items || []));profileKey=page.LastEvaluatedKey;}while(profileKey);
+  const publicProfiles=profiles.filter(p=>p.visibility==='PUBLIC' && owner(p) && typeof p.nickname==='string');
+  let tournamentKey,tournaments:any[]=[];
+  do{const page=await db.send(new ScanCommand({TableName:env('TOURNAMENT_TABLE_NAME'),ProjectionExpression:'id,#status,participantIds,judgeIds,rosterStatuses,winnerProfileId,createdAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,deletedAt',ExpressionAttributeNames:{'#status':'status'},ExclusiveStartKey:tournamentKey}));tournaments.push(...(page.Items || []));tournamentKey=page.LastEvaluatedKey;}while(tournamentKey);
+  tournaments=tournaments.filter(t=>!t.deletedAt);
+  const rows=publicProfiles.map(p=>{
+   const score=scoreLeagueEvents(p.id,tournaments),rank=score.rank;
+   const next=ranks[score.index+1];
+   return {profileId:p.id,nickname:p.nickname,pp:score.pp,league:rank?.name || null,division:rank?.division || null,categoryIndex:rank?.categoryIndex ?? -1,divisionIndex:rank?score.index%3:-1,nextMinimum:next?.minimum || null};
+  }).filter(row=>league==='ALL' || (league==='Sin liga'?row.league===null:row.league===league))
+   .sort((left,right)=>right.categoryIndex-left.categoryIndex || right.divisionIndex-left.divisionIndex || right.pp-left.pp || left.nickname.localeCompare(right.nickname,'es'))
+   .map((row,index)=>({...row,position:index+1}));
+  let offset=0;
+  if(a.cursor){try{if(typeof a.cursor!=='string' || a.cursor.length>256)throw Error();const parsed=JSON.parse(Buffer.from(a.cursor,'base64url').toString());if(parsed.league!==league || !Number.isInteger(parsed.offset) || parsed.offset<0)throw Error();offset=parsed.offset;}catch{throw new Error('Página inválida.');}}
+  const pageRows=rows.slice(offset,offset+50),nextOffset=offset+pageRows.length;
+  const cursor=nextOffset<rows.length?Buffer.from(JSON.stringify({league,offset:nextOffset})).toString('base64url'):null;
+  return {rows:pageRows,cursor,total:rows.length,league};
  }
  if(a.action==='COMMUNITY_UPLOAD'){
   const types:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};

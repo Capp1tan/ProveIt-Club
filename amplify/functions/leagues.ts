@@ -7,7 +7,7 @@ import {DynamoDBDocumentClient,QueryCommand,ScanCommand} from '@aws-sdk/lib-dyna
 // Lanzamiento de ligas: los eventos anteriores siguen en el historial, sin PP retroactivos.
 // Los puntos se calculan en el servidor. No hay campos de PP editables por el navegador.
 export const LEAGUE_START = '2026-10-18T21:35:00.000Z';
-const ranks = [
+export const ranks = [
   {name:'Principiante',division:'III',categoryIndex:0,minimum:25},
   {name:'Principiante',division:'II',categoryIndex:0,minimum:50},
   {name:'Principiante',division:'I',categoryIndex:0,minimum:100},
@@ -22,21 +22,8 @@ const ranks = [
   {name:'Élite',division:'I',categoryIndex:3,minimum:15000},
 ];
 
-/** Lectura derivada y sin escrituras: cada torneo cuenta como máximo una vez.
- * Sólo resultados posteriores al lanzamiento, con inscripción aceptada y pago no
- * revertido. Máximo tres torneos por día UTC y un evento por grupo de rivales/día.
- * Es una progresión del club, no una calificación oficial de habilidad ni dinero.
- */
-export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,accountSub?:string){
- const events:any[]=[];let key;
- do{
-  const page=await db.send(new ScanCommand({TableName:process.env.TOURNAMENT_TABLE_NAME!,
-   FilterExpression:'(contains(participantIds,:id) OR contains(judgeIds,:id)) AND attribute_not_exists(deletedAt)',
-   ExpressionAttributeValues:{':id':profileId},ExclusiveStartKey:key,
-   ProjectionExpression:'id,#name,activity,#status,participantIds,judgeIds,rosterStatuses,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId,createdAt,startsAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,coverPath,createdBySub',
-   ExpressionAttributeNames:{'#name':'name','#status':'status'}}));
-  events.push(...(page.Items || []));key=page.LastEvaluatedKey;
- }while(key);
+/** Puntaje y rango derivados usando exactamente las reglas de las ligas. */
+export function scoreLeagueEvents(profileId:string,events:any[]){
  const accepted=events.filter(t=>{
   const pi=(t.participantIds || []).indexOf(profileId),ji=(t.judgeIds || []).indexOf(profileId);
   const index=pi>=0?pi:(t.participantIds || []).length+ji;
@@ -57,7 +44,31 @@ export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,
   pp+=25+(t.winnerProfileId===profileId?10:0);credited.push(t);
  }
  const index=ranks.reduce((result,rank,i)=>pp>=rank.minimum?i:result,-1);
- const current=index>=0?ranks[index]:null,next=ranks[index+1];
+ return {pp,index,rank:index>=0?ranks[index]:null,credited};
+}
+
+/** Lectura derivada y sin escrituras: cada torneo cuenta como máximo una vez.
+ * Sólo resultados posteriores al lanzamiento, con inscripción aceptada y pago no
+ * revertido. Máximo tres torneos por día UTC y un evento por grupo de rivales/día.
+ * Es una progresión del club, no una calificación oficial de habilidad ni dinero.
+ */
+export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,accountSub?:string){
+ const events:any[]=[];let key;
+ do{
+  const page=await db.send(new ScanCommand({TableName:process.env.TOURNAMENT_TABLE_NAME!,
+   FilterExpression:'(contains(participantIds,:id) OR contains(judgeIds,:id)) AND attribute_not_exists(deletedAt)',
+   ExpressionAttributeValues:{':id':profileId},ExclusiveStartKey:key,
+   ProjectionExpression:'id,#name,activity,#status,participantIds,judgeIds,rosterStatuses,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId,createdAt,startsAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,coverPath,createdBySub',
+   ExpressionAttributeNames:{'#name':'name','#status':'status'}}));
+  events.push(...(page.Items || []));key=page.LastEvaluatedKey;
+ }while(key);
+ const {pp,index,rank:current,credited}=scoreLeagueEvents(profileId,events);
+ const accepted=events.filter(t=>{
+  const pi=(t.participantIds || []).indexOf(profileId),ji=(t.judgeIds || []).indexOf(profileId);
+  const rosterIndex=pi>=0?pi:(t.participantIds || []).length+ji;
+  return ['AWAITING_RESPONSES','CHECK_IN','DRAW_APPROVAL','READY','COMPLETED'].includes(t.status) && t.creationPaymentStatus!=='REVERSED' && t.rosterStatuses?.[rosterIndex]==='ACCEPTED';
+ });
+ const next=ranks[index+1];
  const achievements:{title:string;date:string;kind:string}[]=[];
  if(credited.length)achievements.push({title:'Primera participación',date:credited[0].decidedAt,kind:'participation'});
  const win=credited.find(t=>t.winnerProfileId===profileId);

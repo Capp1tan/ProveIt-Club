@@ -18,6 +18,7 @@ const TournamentPage = lazy(() => import('./pages/TournamentPage.jsx'));
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'));
 const VerifyPhonePage = lazy(() => import('./pages/VerifyPhonePage.jsx'));
 
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage.jsx'));
 function LegacyRedirect({ to }) {
   const location = useLocation();
   return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
@@ -128,6 +129,7 @@ function AppLayout() {
         </Link>
         <nav aria-label="Navegación principal">
           <Link className="react-nav-directory" to="/torneos">Torneos</Link>
+          <Link className="react-nav-leaderboard" to="/ladder">Ladder</Link>
           <Link className="react-nav-friends" to="/amigos">Amigos</Link>
         </nav>
         <div className="react-header-actions">
@@ -143,6 +145,7 @@ function AppLayout() {
           <Route path="/verificar-telefono" element={<VerifyPhonePage />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/torneos" element={<DirectoryPage />} />
+          <Route path="/ladder" element={<LeaderboardPage />} />
           <Route path="/crear-torneo" element={<CreateTournamentPage />} />
           <Route path="/perfil" element={<ProfilePage />} />
           <Route path="/perfil/:profileId" element={<ProfilePage />} />

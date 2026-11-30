@@ -30,6 +30,19 @@ export const handler=async(event:{arguments?:Record<string,any>;identity?:{sub?:
  if(q.length>100)throw new Error('La búsqueda admite hasta 100 caracteres.');
  const audit=async(target:string,reason='Consulta administrativa')=>db.send(new PutCommand({TableName:env('SOCIAL_TABLE_NAME'),Item:{pk:'ADMIN_AUDIT',sk:new Date().toISOString()+'#'+randomUUID(),actorSub:sub,action,target,reason,requestedAt:new Date().toISOString()}}));
  if(action==='ACCESS')return JSON.stringify({allowed:true});
+ if(action==='FEATURE_TOURNAMENT'){
+  if(typeof a.targetId!=='string' || !/^[a-f0-9-]{36}$/i.test(a.targetId) || typeof a.enabled!=='boolean')throw new Error('Torneo o acción inválidos.');
+  const tournament=await get('TOURNAMENT_TABLE_NAME',a.targetId);
+  if(!tournament || tournament.deletedAt || tournament.status==='DELETED')throw new Error('Ese torneo ya no está disponible.');
+  if(a.enabled && (tournament.visibility==='PRIVATE' || tournament.isPrivate===true))throw new Error('Un torneo privado no se puede promocionar en la página principal.');
+  const now=new Date().toISOString(),items=[
+   {Update:{TableName:env('TOURNAMENT_TABLE_NAME'),Key:{id:a.targetId},UpdateExpression:a.enabled?'SET featured=:enabled,featuredAt=:now,updatedAt=:now':'SET featured=:enabled,updatedAt=:now REMOVE featuredAt',ConditionExpression:'attribute_not_exists(deletedAt) AND #status<>:deleted',ExpressionAttributeNames:{'#status':'status'},ExpressionAttributeValues:{':enabled':a.enabled,':now':now,':deleted':'DELETED'}}},
+   {Put:{TableName:env('SOCIAL_TABLE_NAME'),Item:{pk:'ADMIN_AUDIT',sk:now+'#'+randomUUID(),actorSub:sub,action:'FEATURE_TOURNAMENT',target:a.targetId,enabled:a.enabled,reason:a.enabled?'Torneo promocionado en la página principal':'Promoción del torneo retirada',requestedAt:now}}},
+  ];
+  try{await db.send(new TransactWriteCommand({TransactItems:items}));}
+  catch(error){if((error as Error).name==='TransactionCanceledException')throw new Error('El torneo cambió o se eliminó. Actualizá la lista e intentá otra vez.');throw error;}
+  return JSON.stringify({featured:a.enabled,featuredAt:a.enabled?now:null});
+ }
  if(action==='GALLERY_LIST'){
   await audit('COMMUNITY_GALLERY','Consulta de fotos del Salón de la fama');
   const result=await db.send(new QueryCommand({TableName:env('SOCIAL_TABLE_NAME'),KeyConditionExpression:'pk=:pk AND begins_with(sk,:prefix)',ExpressionAttributeValues:{':pk':'COMMUNITY_GALLERY',':prefix':'PHOTO#'},Limit:40,ScanIndexForward:false,ConsistentRead:true}));
@@ -132,7 +145,9 @@ export const handler=async(event:{arguments?:Record<string,any>;identity?:{sub?:
  for(let page=0;page<5;page++){
   if(tables[kind]){
    if(key && (typeof key.id!=='string' || Object.keys(key).length!==1))throw new Error('Página inválida.');
-   const r=await db.send(new ScanCommand({TableName:env(tables[kind]),Limit:20,ExclusiveStartKey:key,ConsistentRead:true}));rows.push(...(r.Items || []).filter(item=>!q || JSON.stringify(item).toLocaleLowerCase('es').includes(q)));next=r.LastEvaluatedKey;
+   const r=await db.send(new ScanCommand({TableName:env(tables[kind]),Limit:20,ExclusiveStartKey:key,ConsistentRead:true}));
+   const items=(r.Items || []).filter(item=>kind!=='TOURNAMENTS' || (!item.deletedAt && item.status!=='DELETED'));
+   rows.push(...items.filter(item=>!q || JSON.stringify(item).toLocaleLowerCase('es').includes(q)));next=r.LastEvaluatedKey;
   }else if(kind==='REPORTS' || kind==='AUDIT'){
    const pk=kind==='REPORTS'?'JUDGE_REPORTS':'ADMIN_AUDIT';if(key && (key.pk!==pk || typeof key.sk!=='string'))throw new Error('Página inválida.');
    const r=await db.send(new QueryCommand({TableName:env('SOCIAL_TABLE_NAME'),KeyConditionExpression:'pk=:p',ExpressionAttributeValues:{':p':pk},Limit:20,ExclusiveStartKey:key,ConsistentRead:true,ScanIndexForward:false}));rows.push(...(r.Items || []).filter(item=>!q || JSON.stringify(item).toLocaleLowerCase('es').includes(q)));next=r.LastEvaluatedKey;

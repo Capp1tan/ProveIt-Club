@@ -8,4 +8,5 @@ export async function communityAction(action,args={}){
 }
 export async function clubDirectory(){const profiles=[];let cursor;do{const r=await communityAction('DIRECTORY',{cursor});profiles.push(...r.profiles);cursor=r.cursor;}while(cursor);return profiles.sort((a,b)=>a.nickname.localeCompare(b.nickname,'es'));}
 export async function viewClubProfile(id){return (await communityAction('PROFILE',{targetProfileId:id})).profile;}
+export async function clubLeaderboard(league='ALL',cursor=null){return communityAction('LEADERBOARD',{status:league,cursor});}
 

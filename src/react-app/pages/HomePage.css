@@ -154,3 +154,5 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   .react-winner-gallery-expanded { max-height: 62vh; aspect-ratio: 4 / 3; }
 }
 @media(max-width:800px) { .react-app:has(.react-home) { max-width: none; padding-inline: 20px; } }
+
+.react-activity li[data-tone=featured] { color: var(--site-accent, #a9a9ff); font-weight: 700; } .react-featured-star { color: #d6b15c; font-size: 17px; line-height: 1; text-shadow: 0 0 12px #d6b15c66; }

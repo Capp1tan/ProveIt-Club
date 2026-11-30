@@ -162,7 +162,7 @@ export default function HomePage() {
 
       <section className="react-community" aria-label="Actividad y campeones del club">
         {activities.length > 0 && <div className="react-activity" aria-label="Novedades de torneos"><div className="react-activity-track" style={{ '--activity-time': `${Math.max(24, activities.length * 6)}s` }}>
-          {[false, true].map((copy) => <ul key={String(copy)} aria-hidden={copy || undefined} inert={copy || undefined}>{activities.map((item) => <li key={item.id} data-tone={item.tone}>{item.tone === 'gold' ? <Trophy /> : <i aria-hidden="true" />}<Link to={activityRoute(item.href)} tabIndex={copy ? -1 : undefined}>{item.text}</Link></li>)}</ul>)}
+          {[false, true].map((copy) => <ul key={String(copy)} aria-hidden={copy || undefined} inert={copy || undefined}>{activities.map((item) => <li key={item.id} data-tone={item.tone}>{item.tone === 'gold' ? <Trophy /> : item.tone === 'featured' ? <span className="react-featured-star" aria-hidden="true">★</span> : <i aria-hidden="true" />}<Link to={activityRoute(item.href)} tabIndex={copy ? -1 : undefined}>{item.text}</Link></li>)}</ul>)}
         </div></div>}
         <h2 className="react-hall-heading"><Trophy /> Salón de la fama</h2>
         {champion ? <article className="react-champion-card has-feature">
