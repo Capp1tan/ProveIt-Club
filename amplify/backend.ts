@@ -56,6 +56,11 @@ const cognitoSmsRole = new Role(backend.auth.resources.userPool.stack, 'ProveitC
   }),
 });
 cognitoSmsRole.addToPolicy(new PolicyStatement({ actions: ['sns:Publish'], resources: ['*'] }));
+// CloudFormation must finish attaching sns:Publish before Cognito validates
+// the role while updating the User Pool. A role-only dependency races this policy.
+const cognitoSmsPolicy = cognitoSmsRole.node.tryFindChild('DefaultPolicy');
+if (!cognitoSmsPolicy) throw new Error('No se pudo crear la política SNS del rol SMS de Cognito.');
+userPoolResource.node.addDependency(cognitoSmsPolicy);
 userPoolResource.smsConfiguration = { snsCallerArn: cognitoSmsRole.roleArn, externalId: smsExternalId };
 userPoolResource.verificationMessageTemplate = {
   ...userPoolResource.verificationMessageTemplate,
