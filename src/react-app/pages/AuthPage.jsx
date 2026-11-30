@@ -19,8 +19,6 @@ export default function AuthPage() {
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState('');
   const [country, setCountry] = useState('');
-  const [phoneCountry, setPhoneCountry] = useState('AR');
-  const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
 
@@ -45,8 +43,7 @@ export default function AuthPage() {
       if (step === 'credentials' && mode === 'signup') {
         if (!country) throw new Error('Elegí el país de tu cuenta.');
         if (nickname.trim().length < 3) throw new Error('El nick debe tener entre 3 y 24 caracteres.');
-        if (!phone.trim()) throw new Error('Completá tu teléfono privado.');
-        try { sessionStorage.setItem('proveit:signup-country', JSON.stringify({ email: username, country, phoneCountry, phone })); } catch {}
+        try { sessionStorage.setItem('proveit:signup-country', JSON.stringify({ email: username, country })); } catch {}
         const result = await signUp({ username, password, options: { userAttributes: { email: username, nickname: nickname.trim() } } });
         if (result.nextStep.signUpStep === 'CONFIRM_SIGN_UP') { setStep('confirm-signup'); say('Te enviamos un código a tu email. Ingresalo para verificar la cuenta.'); }
         else { changeMode('signin'); say('Cuenta creada. Ya podés ingresar con tu email y contraseña.'); }
@@ -98,7 +95,7 @@ export default function AuthPage() {
   return <main className="react-auth-page"><section className="react-auth-card">
     <p className="react-eyebrow">PROVEIT CLUB · TU CUENTA</p>
     <h1>{step === 'credentials' ? mode === 'signup' ? 'Sumate al club.' : 'Entrá al club.' : step === 'confirm-signup' ? 'Confirmá tu email.' : step === 'reset-request' ? 'Recuperá tu cuenta.' : 'Elegí otra contraseña.'}</h1>
-    <p className="react-auth-intro">{mode === 'signup' && step === 'credentials' ? 'Tu nick y teléfono se registran desde el inicio. Después de verificar el correo, confirmaremos el teléfono por SMS.' : 'Tus competencias, amistades y perfil están vinculados a tu cuenta.'}</p>
+    <p className="react-auth-intro">{mode === 'signup' && step === 'credentials' ? 'Creá tu cuenta con email y nick. Podés verificar tu teléfono más adelante desde tu perfil.' : 'Tus competencias, amistades y perfil están vinculados a tu cuenta.'}</p>
       {sessionError && <p className="react-auth-message is-error" role="alert">{sessionError}</p>}
       {step === 'credentials' && !window.location.hostname.endsWith('.amplifyapp.com') && <button type="button" className="react-auth-google" onClick={() => void google()} disabled={busy}><b>G</b> Continuar con Google</button>}
       {step === 'credentials' && !window.location.hostname.endsWith('.amplifyapp.com') && <div className="react-auth-divider"><span>o con tu email</span></div>}
@@ -108,8 +105,6 @@ export default function AuthPage() {
         {mode === 'signup' && <>
           <label>Nick único<input required minLength={3} maxLength={24} autoComplete="nickname" value={nickname} onChange={(event) => setNickname(event.target.value)} disabled={busy} placeholder="Entre 3 y 24 caracteres" /></label>
           <label>País de tu cuenta<select required value={country} onChange={(event) => setCountry(event.target.value)} disabled={busy}><option value="">Elegí tu país</option>{countries.map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-          <label>País del teléfono<select required value={phoneCountry} onChange={(event) => setPhoneCountry(event.target.value)} disabled={busy}>{countries.map(([id,name,prefix]) => <option key={id} value={id}>{name} ({prefix})</option>)}</select></label>
-          <label>Teléfono privado<input required type="tel" autoComplete="tel-national" maxLength={24} value={phone} onChange={(event) => setPhone(event.target.value)} disabled={busy} placeholder="Código de área y número" /></label>
         </>}
         <label>Contraseña<input required type="password" minLength={8} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onInvalid={(event) => { if (event.currentTarget.validity.tooShort) event.currentTarget.setCustomValidity('Usá al menos 8 caracteres. No hacen falta mayúsculas, números ni símbolos.'); }} onChange={(event) => { event.currentTarget.setCustomValidity(''); setPassword(event.target.value); }} disabled={busy} placeholder="Mínimo 8 caracteres" /></label>
         {mode === 'signin' && <p className="react-auth-provider-hint">¿Creaste tu cuenta con Google? Usá <strong>Continuar con Google</strong>; esa cuenta no tiene una contraseña de ProveIt.</p>}

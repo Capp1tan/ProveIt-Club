@@ -16,6 +16,11 @@ export function assertActiveTournament(row: any) {
 export async function phoneOptional(sub:string){return Boolean((await db.send(new GetCommand({TableName:process.env.CLAIM_TABLE_NAME!,Key:{id:'phone-optional:'+sub},ConsistentRead:true}))).Item);}
 
 export async function assertVerifiedPhone(sub:string){
+ // Temporalmente desactivado mientras AWS habilita el envío de SMS.
+ // Para volver a exigirlo, cambiarlo a true. La verificación y reserva única
+ // siguen activas desde el perfil durante este período.
+ const REQUIRE_VERIFIED_PHONE_FOR_TOURNAMENTS = false;
+ if(!REQUIRE_VERIFIED_PHONE_FOR_TOURNAMENTS)return null;
  const account=(await db.send(new GetCommand({TableName:process.env.ACCOUNT_TABLE_NAME!,Key:{id:sub},ConsistentRead:true}))).Item;
  if(account?.phoneVerified!==true || !account.phoneNumber)throw new Error('Verificá tu teléfono por SMS en tu perfil antes de participar en torneos.');
  return account;

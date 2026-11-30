@@ -111,9 +111,9 @@ export const handler = async (event: Event) => {
   if (nickname.length < 3 || nickname.length > 24 || bio.length > 200) throw new Error('Revisá el nick (3–24 caracteres) y la biografía (máximo 200).');
   if (avatarPath && (!(avatarPath.startsWith('profile-pictures/') || avatarPath.startsWith('profile-private/')) || avatarPath.length > 1024)) throw new Error('Foto inválida.');
   const raw = String(args.phoneNumber || '').trim();
-  const phone = raw.startsWith('+') ? parsePhoneNumberFromString(raw) : undefined;
-  if (!raw || !phone?.isValid() || phone.ext) throw new Error('Ingresá un teléfono válido con + y código de país. Ejemplo: +54 9 11 2345 6789.');
-  if(raw && (identityAttrs.phone_number_verified!=='true' || identityAttrs.phone_number!==phone.number))throw new Error('Verificá este teléfono por SMS antes de guardar el perfil.');
+  const requestedPhone = raw.startsWith('+') ? parsePhoneNumberFromString(raw) : undefined;
+  if (raw && (!requestedPhone?.isValid() || requestedPhone.ext)) throw new Error('Ingresá un teléfono válido con + y código de país. Ejemplo: +54 9 11 2345 6789.');
+  if(raw && (identityAttrs.phone_number_verified!=='true' || identityAttrs.phone_number!==requestedPhone!.number))throw new Error('Verificá este teléfono por SMS antes de guardar el perfil.');
   const id = args.profileId || sub;
   const existing = await get('PROFILE_TABLE_NAME', id);
   if (existing && existing.owner?.split('::')[0] !== sub) throw new Error('No podés editar este perfil.');
@@ -147,13 +147,14 @@ export const handler = async (event: Event) => {
   // Un índice disperso debe omitir el atributo cuando no hay foto; DynamoDB
   // no permite la cadena vacía como clave de un índice secundario.
   if(!avatarPath)delete item.avatarPath;
-  const number=phone?.number || "";
+  // Guardar otros datos del perfil no borra un teléfono verificado ni su reserva.
+  const number=requestedPhone?.number || (account?.phoneVerified ? account.phoneNumber : '');
   const newClaim = number ? phoneKey(number) : null;
   const transactions: any[] = [
     {Put:{TableName:table('CLAIM_TABLE_NAME'),Item:{id:nickClaim,accountSub:sub,createdAt:now,updatedAt:now,__typename:'UniqueClaim'},ConditionExpression:'attribute_not_exists(id) OR accountSub=:sub',ExpressionAttributeValues:{':sub':sub}}},
     { ConditionCheck: { TableName: table('CLAIM_TABLE_NAME'), Key: { id: 'deleted-account:' + sub }, ConditionExpression: 'attribute_not_exists(id)' } },
     ...(newClaim ? [{ Put: { TableName: table('CLAIM_TABLE_NAME'), Item: { id: newClaim, accountSub: sub, createdAt: now, updatedAt: now, __typename: 'UniqueClaim' }, ConditionExpression: 'attribute_not_exists(id) OR accountSub = :sub', ExpressionAttributeValues: { ':sub': sub } } }] : []),
-    { Put: { TableName: table('ACCOUNT_TABLE_NAME'), Item: { id: sub, accountSub: sub, country, phoneNumber: number, phoneVerified: Boolean(number && identityAttrs.phone_number_verified==='true' && identityAttrs.phone_number===number), revision: revision + 1, createdAt: account?.createdAt || now, updatedAt: now, __typename: 'PrivateAccount' }, ConditionExpression: account ? 'revision = :revision' : 'attribute_not_exists(id)', ...(account ? { ExpressionAttributeValues: { ':revision': revision } } : {}) } },
+    { Put: { TableName: table('ACCOUNT_TABLE_NAME'), Item: { id: sub, accountSub: sub, country, phoneNumber: number, phoneVerified: Boolean(number && (account?.phoneVerified && number===account.phoneNumber || identityAttrs.phone_number_verified==='true' && identityAttrs.phone_number===number)), revision: revision + 1, createdAt: account?.createdAt || now, updatedAt: now, __typename: 'PrivateAccount' }, ConditionExpression: account ? 'revision = :revision' : 'attribute_not_exists(id)', ...(account ? { ExpressionAttributeValues: { ':revision': revision } } : {}) } },
     { Put: { TableName: table('PROFILE_TABLE_NAME'), Item: item, ConditionExpression: existing ? '#owner = :owner' : 'attribute_not_exists(id)', ...(existing ? { ExpressionAttributeNames: { '#owner': 'owner' }, ExpressionAttributeValues: { ':owner': existing.owner } } : {}) } },
   ];
   if (account?.phoneNumber && account.phoneNumber !== number) transactions.push({ Delete: { TableName: table('CLAIM_TABLE_NAME'), Key: { id: phoneKey(account.phoneNumber) }, ConditionExpression: 'accountSub = :sub', ExpressionAttributeValues: { ':sub': sub } } });

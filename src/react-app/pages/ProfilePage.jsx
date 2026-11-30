@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { avatarUrl, fetchUserAttributes, loadProfile, saveAvatar, saveProfile } from '../../auth-client.js';
 import { viewClubProfile } from '../../community-api.js';
-import { initializeAccess } from '../../badges.js';
 import { communityAction } from '../../community-api.js';
 import { leagueEmblem } from '../../league-emblems.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
@@ -113,7 +112,6 @@ export default function ProfilePage() {
   const isOwn = !targetId || targetId === sessionProfile?.id;
   const [profile, setProfile] = useState(isOwn ? sessionProfile : null);
   const [account, setAccount] = useState(null);
-  const [access, setAccess] = useState({ phoneOptional: false });
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -129,12 +127,11 @@ export default function ProfilePage() {
     const load = async () => {
       try {
         if (isOwn) {
-          const [{ profile: ownProfile, account: privateAccount }, permissions] = await Promise.all([loadProfile({ includePrivate: true }), initializeAccess()]);
+          const { profile: ownProfile, account: privateAccount } = await loadProfile({ includePrivate: true });
           if (!active) return;
           setProfile(ownProfile ? { ...ownProfile, canView: true } : null);
           setEditing(!ownProfile);
           setAccount(privateAccount);
-          setAccess(permissions || { phoneOptional: false });
           if (ownProfile) {
             const links = parseLinks(ownProfile.socialLinks);
             setFields({ nickname: ownProfile.nickname || '', bio: ownProfile.bio || '', country: ownProfile.country || privateAccount?.country || '', phone: privateAccount?.phoneNumber || '', visibility: ownProfile.visibility === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE', ...Object.fromEntries(networkFields.map((key) => [key, links[key] || ''])) });
@@ -175,7 +172,6 @@ export default function ProfilePage() {
     event.preventDefault();
     if (saving) return;
     if (!fields.country) { setNotice('Elegí tu país.'); setError(true); return; }
-    if (!access.phoneOptional && !fields.phone.trim()) { setNotice('Completá tu teléfono para guardar el perfil.'); setError(true); return; }
     setSaving(true); setError(false); setNotice('Guardando perfil…');
     try {
       let avatarPath = profile?.avatarPath || '';
@@ -183,7 +179,7 @@ export default function ProfilePage() {
       const social = Object.fromEntries(networkFields.map((key) => [key, fields[key].trim()]));
       const saved = await saveProfile(profile?.id || null, {
         nickname: fields.nickname, bio: fields.bio, avatarPath,
-        phoneNumber: normalizePhone(fields.country, fields.phone), country: fields.country,
+        phoneNumber: phoneVerified ? normalizePhone(fields.country, fields.phone) : '', country: fields.country,
         visibility: fields.visibility, judgeEnabled: true, socialLinks: JSON.stringify(social),
       });
       const next = { ...profile, ...saved, id: saved.id || profile?.id, avatarPath, socialLinks: JSON.stringify(social), canView: true };
@@ -215,8 +211,11 @@ export default function ProfilePage() {
         <form className="react-profile-form" onSubmit={submit}>
           <label>Nick único<input required minLength={2} maxLength={30} value={fields.nickname} onChange={(event) => set('nickname', event.target.value)} autoComplete="nickname" /></label>
           <label>Biografía breve<textarea rows={3} maxLength={280} value={fields.bio} onChange={(event) => set('bio', event.target.value)} placeholder="Contá algo sobre vos." /></label>
-          <div className="react-profile-form-row"><label>País<select required value={fields.country} onChange={(event) => set('country', event.target.value)}><option value="">Elegí tu país</option>{countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label><label>Teléfono <small>{access.phoneOptional ? 'opcional · privado' : 'requerido · privado'}{phoneVerified ? ' · verificado por SMS' : ''}</small><input type="tel" required={!access.phoneOptional} value={fields.phone} onChange={(event) => set('phone', event.target.value)} placeholder={countries.find(([code]) => code === fields.country)?.[2] || '+54 9…'} autoComplete="tel" readOnly={phoneVerified} /></label></div>
-          {phoneVerified && <Link className="react-profile-phone-change" to="/verificar-telefono?cambiar=1">Cambiar o volver a verificar el teléfono ↗</Link>}
+          <label>País<select required value={fields.country} onChange={(event) => set('country', event.target.value)}><option value="">Elegí tu país</option>{countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+          <section className="react-profile-phone-status" aria-label="Verificación del teléfono">
+            <div><strong>Teléfono privado</strong><small>{phoneVerified ? 'Verificado por SMS' : 'Todavía no verificado · no bloquea tu cuenta ni tus torneos'}</small></div>
+            <Link className="react-profile-phone-change" to={phoneVerified ? '/verificar-telefono?cambiar=1' : '/verificar-telefono'}>{phoneVerified ? 'Cambiar teléfono' : 'Verificar teléfono'} ↗</Link>
+          </section>
           <label>Visibilidad del perfil<select value={fields.visibility} onChange={(event) => set('visibility', event.target.value)}><option value="PUBLIC">Público</option><option value="PRIVATE">Privado · solo amistades</option></select><small>La privacidad también se aplica a las consultas del servidor.</small></label>
           <fieldset className="react-profile-social-fields"><legend>Redes sociales opcionales</legend>{networkFields.map((key) => <label key={key}>{networkLabels[key]}<input maxLength={500} value={fields[key]} onChange={(event) => set(key, event.target.value)} placeholder={key === 'discord' ? 'Tu usuario o invitación' : 'https://…'} /></label>)}</fieldset>
           <div className="react-profile-editor-actions">{ownProfileReady && <button type="button" onClick={cancelEditing} disabled={saving}>Cancelar</button>}<button className="react-primary" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar perfil'} <span aria-hidden="true">↗</span></button></div>
