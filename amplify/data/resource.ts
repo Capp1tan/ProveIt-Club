@@ -60,6 +60,8 @@ const schema = a.schema({
     .returns(a.ref('ClubAccess')).authorization(allow => [allow.authenticated()]).handler(a.handler.function(clubAccount)),
   saveClubProfile: a.mutation().arguments({ profileId: a.id(), nickname: a.string().required(), bio: a.string(), avatarPath: a.string(), phoneNumber: a.string().required(), country:a.string(), visibility:a.string(), socialLinks:a.string(), judgeEnabled:a.boolean() })
     .returns(a.ref('Profile')).authorization(allow => [allow.authenticated()]).handler(a.handler.function(clubAccount)),
+  confirmClubPhone: a.mutation().arguments({ country:a.string().required() })
+    .returns(a.boolean()).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(clubAccount)),
   // Solicitudes de cobro privadas: sólo la cuenta que paga puede consultarlas.
   TournamentPayment: a.model({
     createdBySub:a.string().required(),tournamentName:a.string().required(),status:a.string().required(),

@@ -4,7 +4,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { recordDuelResult } from './result';
 import { prizeAction } from './prize';
-import { phoneOptional, assertActiveAccount, assertActiveTournament } from '../lifecycle';
+import { assertVerifiedPhone, assertActiveAccount, assertActiveTournament } from '../lifecycle';
 import {allEntriesPaid} from '../../../shared/tournament-room';
 import {entryAmount,entryCheckoutId,assertEntryPaid} from '../billing/entry-policy';
 import { createDraw } from './draw';
@@ -51,8 +51,7 @@ export const respond = async (event: { identity?: { sub?: string }; arguments: {
   const {invitationId,accept}=event.arguments;
   if(!sub || typeof invitationId!=='string' || invitationId.length>200 || typeof accept!=='boolean') throw new Error('Respuesta inválida.');
   if (accept) {
-    const account = (await db.send(new GetCommand({ TableName: process.env.ACCOUNT_TABLE_NAME!, Key: { id: sub }, ConsistentRead: true }))).Item;
-    if (!account?.phoneNumber && !await phoneOptional(sub)) throw new Error('Completá tu teléfono en Mi perfil antes de aceptar.');
+    await assertVerifiedPhone(sub);
   }
   const TableName=process.env.INVITATION_TABLE_NAME!, tournamentTable=process.env.TOURNAMENT_TABLE_NAME!;
   const read=()=>db.send(new GetCommand({TableName,Key:{id:invitationId},ConsistentRead:true}));

@@ -106,7 +106,7 @@ function normalizePhone(country, value) {
 }
 
 export default function ProfilePage() {
-  const { status: authStatus, user, profile: sessionProfile } = useAuth();
+  const { status: authStatus, user, profile: sessionProfile, phoneVerified } = useAuth();
   const { profileId: pathProfileId } = useParams();
   const [params] = useSearchParams();
   const targetId = pathProfileId || params.get('id');
@@ -215,7 +215,8 @@ export default function ProfilePage() {
         <form className="react-profile-form" onSubmit={submit}>
           <label>Nick único<input required minLength={2} maxLength={30} value={fields.nickname} onChange={(event) => set('nickname', event.target.value)} autoComplete="nickname" /></label>
           <label>Biografía breve<textarea rows={3} maxLength={280} value={fields.bio} onChange={(event) => set('bio', event.target.value)} placeholder="Contá algo sobre vos." /></label>
-          <div className="react-profile-form-row"><label>País<select required value={fields.country} onChange={(event) => set('country', event.target.value)}><option value="">Elegí tu país</option>{countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label><label>Teléfono <small>{access.phoneOptional ? 'opcional · privado' : 'requerido · privado'}</small><input type="tel" required={!access.phoneOptional} value={fields.phone} onChange={(event) => set('phone', event.target.value)} placeholder={countries.find(([code]) => code === fields.country)?.[2] || '+54 9…'} autoComplete="tel" /></label></div>
+          <div className="react-profile-form-row"><label>País<select required value={fields.country} onChange={(event) => set('country', event.target.value)}><option value="">Elegí tu país</option>{countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label><label>Teléfono <small>{access.phoneOptional ? 'opcional · privado' : 'requerido · privado'}{phoneVerified ? ' · verificado por SMS' : ''}</small><input type="tel" required={!access.phoneOptional} value={fields.phone} onChange={(event) => set('phone', event.target.value)} placeholder={countries.find(([code]) => code === fields.country)?.[2] || '+54 9…'} autoComplete="tel" readOnly={phoneVerified} /></label></div>
+          {phoneVerified && <Link className="react-profile-phone-change" to="/verificar-telefono?cambiar=1">Cambiar o volver a verificar el teléfono ↗</Link>}
           <label>Visibilidad del perfil<select value={fields.visibility} onChange={(event) => set('visibility', event.target.value)}><option value="PUBLIC">Público</option><option value="PRIVATE">Privado · solo amistades</option></select><small>La privacidad también se aplica a las consultas del servidor.</small></label>
           <fieldset className="react-profile-social-fields"><legend>Redes sociales opcionales</legend>{networkFields.map((key) => <label key={key}>{networkLabels[key]}<input maxLength={500} value={fields[key]} onChange={(event) => set(key, event.target.value)} placeholder={key === 'discord' ? 'Tu usuario o invitación' : 'https://…'} /></label>)}</fieldset>
           <div className="react-profile-editor-actions">{ownProfileReady && <button type="button" onClick={cancelEditing} disabled={saving}>Cancelar</button>}<button className="react-primary" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar perfil'} <span aria-hidden="true">↗</span></button></div>

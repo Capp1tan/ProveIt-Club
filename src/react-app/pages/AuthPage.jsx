@@ -6,8 +6,6 @@ import { authErrorMessage, isValidAccountEmail } from '../../auth-errors.js';
 import './AuthPage.css';
 
 const countries = [['AR','Argentina','+549'],['CL','Chile','+56'],['PY','Paraguay','+595'],['UY','Uruguay','+598'],['PE','Perú','+51'],['BR','Brasil','+55']];
-function phoneValue(country, value) { const raw = value.trim(); if (!raw) return ''; if (raw.startsWith('+')) return `+${raw.replace(/\D/g, '')}`; return (countries.find(([id]) => id === country)?.[2] || '') + raw.replace(/\D/g, '').replace(/^0+/, ''); }
-
 export default function AuthPage() {
   const { status, refresh, error: sessionError } = useAuth();
   const navigate = useNavigate();
@@ -48,8 +46,8 @@ export default function AuthPage() {
         if (!country) throw new Error('Elegí el país de tu cuenta.');
         if (nickname.trim().length < 3) throw new Error('El nick debe tener entre 3 y 24 caracteres.');
         if (!phone.trim()) throw new Error('Completá tu teléfono privado.');
-        try { sessionStorage.setItem('proveit:signup-country', JSON.stringify({ email: username, country })); } catch {}
-        const result = await signUp({ username, password, options: { userAttributes: { email: username, nickname: nickname.trim(), phone_number: phoneValue(phoneCountry, phone) } } });
+        try { sessionStorage.setItem('proveit:signup-country', JSON.stringify({ email: username, country, phoneCountry, phone })); } catch {}
+        const result = await signUp({ username, password, options: { userAttributes: { email: username, nickname: nickname.trim() } } });
         if (result.nextStep.signUpStep === 'CONFIRM_SIGN_UP') { setStep('confirm-signup'); say('Te enviamos un código a tu email. Ingresalo para verificar la cuenta.'); }
         else { changeMode('signin'); say('Cuenta creada. Ya podés ingresar con tu email y contraseña.'); }
       } else if (step === 'credentials') {
@@ -100,7 +98,7 @@ export default function AuthPage() {
   return <main className="react-auth-page"><section className="react-auth-card">
     <p className="react-eyebrow">PROVEIT CLUB · TU CUENTA</p>
     <h1>{step === 'credentials' ? mode === 'signup' ? 'Sumate al club.' : 'Entrá al club.' : step === 'confirm-signup' ? 'Confirmá tu email.' : step === 'reset-request' ? 'Recuperá tu cuenta.' : 'Elegí otra contraseña.'}</h1>
-    <p className="react-auth-intro">{mode === 'signup' && step === 'credentials' ? 'Tu nick y teléfono se registran desde el inicio. El correo debe ser único.' : 'Tus competencias, amistades y perfil están vinculados a tu cuenta.'}</p>
+    <p className="react-auth-intro">{mode === 'signup' && step === 'credentials' ? 'Tu nick y teléfono se registran desde el inicio. Después de verificar el correo, confirmaremos el teléfono por SMS.' : 'Tus competencias, amistades y perfil están vinculados a tu cuenta.'}</p>
       {sessionError && <p className="react-auth-message is-error" role="alert">{sessionError}</p>}
       {step === 'credentials' && !window.location.hostname.endsWith('.amplifyapp.com') && <button type="button" className="react-auth-google" onClick={() => void google()} disabled={busy}><b>G</b> Continuar con Google</button>}
       {step === 'credentials' && !window.location.hostname.endsWith('.amplifyapp.com') && <div className="react-auth-divider"><span>o con tu email</span></div>}

@@ -4,7 +4,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 
 import { read,fee,assertBillingAccess,ensureCheckout,publicCheckout } from '../billing/common';
-import { phoneOptional, assertActiveAccount } from '../lifecycle';
+import { assertVerifiedPhone, assertActiveAccount } from '../lifecycle';
 import { validateCover } from '../tournament-cover';
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -21,6 +21,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const sub = event.identity?.sub;
   if (!sub) throw new Error('Iniciá sesión para crear un torneo.');
   await assertActiveAccount(sub);
+  await assertVerifiedPhone(sub);
   const args = event.arguments;
   await assertBillingAccess(sub);
   if (/^[0-9a-f-]{36}$/i.test(args.tournamentId || '')) {
@@ -92,10 +93,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
 
   const hasDual=judgeIds.some(id=>participantIds.includes(id));
   const declaration=[hasDual?'Un juez también participa en el torneo.':'',conflicts].filter(Boolean).join(' ');
-  for (const accountSub of new Set([sub, ...owners])) {
-    const account = (await db.send(new GetCommand({ TableName: process.env.ACCOUNT_TABLE_NAME!, Key: { id: accountSub }, ConsistentRead: true }))).Item;
-    if (!account?.phoneNumber && !await phoneOptional(accountSub)) throw new Error('Todos los integrantes y el organizador deben completar su teléfono en Mi perfil.');
-  }
+  for (const accountSub of new Set(owners)) await assertVerifiedPhone(accountSub);
   const names = new Map(profiles.map(profile => [profile.id, profile.nickname]));
   const coverPath=await validateCover(args.coverPath,sub,args.tournamentId);
   const now = new Date().toISOString();

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './auth/AuthProvider.jsx';
 import ThemeToggle from './theme/ThemeToggle.jsx';
 import GlobalSearch from './components/GlobalSearch.jsx';
@@ -16,6 +16,7 @@ const FriendsPage = lazy(() => import('./pages/FriendsPage.jsx'));
 const PaymentPage = lazy(() => import('./pages/PaymentPage.jsx'));
 const TournamentPage = lazy(() => import('./pages/TournamentPage.jsx'));
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'));
+const VerifyPhonePage = lazy(() => import('./pages/VerifyPhonePage.jsx'));
 
 function LegacyRedirect({ to }) {
   const location = useLocation();
@@ -33,6 +34,15 @@ function ReactPathRedirect() {
   const location = useLocation();
   const target = location.pathname.replace(/^\/react(?=\/|$)/, '') || '/';
   return <Navigate to={`${target}${location.search}${location.hash}`} replace />;
+}
+
+function PhoneVerificationGate() {
+  const { status, phoneVerified } = useAuth();
+  const location = useLocation();
+  if (status !== 'signed-in' || location.pathname === '/verificar-telefono') return <Outlet />;
+  if (phoneVerified === null) return <div className="react-route-loading" role="status">Comprobando tu teléfono…</div>;
+  if (!phoneVerified) return <Navigate to="/verificar-telefono" replace state={{ from: location }} />;
+  return <Outlet />;
 }
 
 function ProfileNavLink({ profile }) {
@@ -139,6 +149,8 @@ function AppLayout() {
       </header>
       <Suspense fallback={<div className="react-route-loading" role="status">Abriendo ProveIt…</div>}>
         <Routes>
+          <Route path="/verificar-telefono" element={<VerifyPhonePage />} />
+          <Route element={<PhoneVerificationGate />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/torneos" element={<DirectoryPage />} />
           <Route path="/crear-torneo" element={<CreateTournamentPage />} />
@@ -158,6 +170,7 @@ function AppLayout() {
           <Route path="/pago.html" element={<LegacyRedirect to="/pago" />} />
           <Route path="/amigos.html" element={<LegacyRedirect to="/amigos" />} />
           <Route path="/admin.html" element={<LegacyRedirect to="/admin" />} />
+          </Route>
           <Route path="/react" element={<ReactPathRedirect />} />
           <Route path="/react/*" element={<ReactPathRedirect />} />
           <Route path="*" element={<Navigate to="/" replace />} />

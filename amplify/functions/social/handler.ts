@@ -3,7 +3,7 @@ import {community} from '../community';
 // Las revisiones y las transacciones protegen el cupo frente a aceptaciones simultáneas.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient,GetCommand,QueryCommand,UpdateCommand,TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
-import { assertActiveAccount,assertActiveTournament,assertOpenTournamentRoom } from '../lifecycle';
+import { assertActiveAccount,assertVerifiedPhone,assertActiveTournament,assertOpenTournamentRoom } from '../lifecycle';
 const db=DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const table=()=>process.env.SOCIAL_TABLE_NAME!;
 const read=async(env:string,id:string)=>(await db.send(new GetCommand({TableName:process.env[env]!,Key:{id},ConsistentRead:true}))).Item;
@@ -20,6 +20,7 @@ const uuid=(v:any)=>typeof v==='string' && /^[\da-f-]{36}$/i.test(v);
 type Event={arguments:Record<string,any>;identity?:{sub?:string};fieldName?:string;info?:{fieldName?:string}};
 export const handler=async(event:Event)=>{
  const sub=event.identity?.sub;if(!sub)throw new Error('Iniciá sesión.');
+ await assertVerifiedPhone(sub);
  const a=event.arguments || {},realtime=(event.fieldName || event.info?.fieldName)==='clubChatSend',action=realtime?'SEND':a.action;
  if(String(action).startsWith('COMMUNITY_'))return JSON.stringify(await community(db,sub,a));
  // Lecturas independientes en paralelo; nunca se cachean permisos entre peticiones.
@@ -42,13 +43,13 @@ export const handler=async(event:Event)=>{
  if(['REQUEST','ACCEPT','DECLINE','CANCEL','REMOVE'].includes(action) || (['MESSAGES','SEND','READ'].includes(action) && a.roomType==='DIRECT')){
    // Para retirar una amistad de una cuenta eliminada conservamos su referencia privada.
    const known=[...mine.friends,...mine.incoming,...mine.outgoing].find(p=>p.profileId===a.targetProfileId);
-   const [p,knownState]=await Promise.all([typeof a.targetProfileId==='string' && a.targetProfileId.length<=128?read('PROFILE_TABLE_NAME',a.targetProfileId):Promise.resolve(null),known?state(known.sub):Promise.resolve(null),known && !['REMOVE','DECLINE','CANCEL'].includes(action)?assertActiveAccount(known.sub):Promise.resolve()]);
+   const [p,knownState]=await Promise.all([typeof a.targetProfileId==='string' && a.targetProfileId.length<=128?read('PROFILE_TABLE_NAME',a.targetProfileId):Promise.resolve(null),known?state(known.sub):Promise.resolve(null),known && !['REMOVE','DECLINE','CANCEL'].includes(action)?Promise.all([assertActiveAccount(known.sub),assertVerifiedPhone(known.sub)]):Promise.resolve()]);
    const id=p?.owner?.split('::')[0] || known?.sub;
    if(!uuid(id) || id===sub)throw new Error('Elegí otra cuenta del club.');
    const sameKnown=known?.sub===id;
    target={sub:id,profileId:p?.id || known!.profileId};other=sameKnown && knownState?knownState:await state(id);
    targetName=p?.nickname || 'Amigo';
-   if(!['REMOVE','DECLINE','CANCEL'].includes(action)){if(!sameKnown)await assertActiveAccount(id);if(!p)throw new Error('Esa cuenta ya no está disponible.');}
+   if(!['REMOVE','DECLINE','CANCEL'].includes(action)){if(!sameKnown){await assertActiveAccount(id);await assertVerifiedPhone(id);}if(!p)throw new Error('Esa cuenta ya no está disponible.');}
  }
  const friendship=['REQUEST','ACCEPT','DECLINE','CANCEL','REMOVE'].includes(action);
  if(friendship && target && other){

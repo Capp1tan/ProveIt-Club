@@ -20,11 +20,35 @@ export const handler = async (event: Event) => {
   // Los argumentos de las tres operaciones son distintos; el fallback también
   // admite el formato reducido del resolver sin confiar en datos de identidad.
   const operation = event.fieldName || event.info?.fieldName ||
-    ('phoneOptional' in args ? 'setClubPhoneOptional' : 'phoneNumber' in args ? 'saveClubProfile' : 'enabled' in args ? 'manageClubBadge' : 'initializeClubAccess');
+    ('phoneOptional' in args ? 'setClubPhoneOptional' : 'country' in args && !('phoneNumber' in args) ? 'confirmClubPhone' : 'phoneNumber' in args ? 'saveClubProfile' : 'enabled' in args ? 'manageClubBadge' : 'initializeClubAccess');
   // Consultar el estado permite retomar una baja interrumpida desde Mi perfil.
   if(operation==='initializeClubAccess' && await get('CLAIM_TABLE_NAME','deleted-account:'+sub))return {isCreator:false};
   await assertActiveAccount(sub);
   const now = new Date().toISOString();
+  if(operation==='confirmClubPhone') {
+    const country=String(args.country || '');
+    if(!['AR','CL','PY','UY','PE','BR'].includes(country))throw new Error('Elegí tu país para verificar el teléfono.');
+    const user=await cognito.send(new AdminGetUserCommand({UserPoolId:process.env.USER_POOL_ID,Username:event.identity!.username || sub}));
+    const attributes=Object.fromEntries((user.UserAttributes || []).map(item=>[item.Name!,item.Value]));
+    const number=String(attributes.phone_number || '');
+    const parsed=number.startsWith('+')?parsePhoneNumberFromString(number):undefined;
+    if(attributes.sub!==sub || attributes.phone_number_verified!=='true' || !parsed?.isValid() || parsed.ext || parsed.country!==country)throw new Error('Completá y verificá por SMS un teléfono válido del país elegido antes de continuar.');
+    const previous=await get('ACCOUNT_TABLE_NAME',sub),revision=previous?.revision || 0;
+    const newClaim=phoneKey(parsed.number);
+    const transactions:any[]=[
+      {Put:{TableName:table('CLAIM_TABLE_NAME'),Item:{id:newClaim,accountSub:sub,createdAt:previous?.phoneNumber===parsed.number?previous?.createdAt || now:now,updatedAt:now,__typename:'UniqueClaim'},ConditionExpression:'attribute_not_exists(id) OR accountSub=:sub',ExpressionAttributeValues:{':sub':sub}}},
+      {Put:{TableName:table('ACCOUNT_TABLE_NAME'),Item:{id:sub,accountSub:sub,country,phoneNumber:parsed.number,phoneVerified:true,revision:revision+1,createdAt:previous?.createdAt || now,updatedAt:now,__typename:'PrivateAccount'},ConditionExpression:previous?'revision=:revision':'attribute_not_exists(id)',...(previous?{ExpressionAttributeValues:{':revision':revision}}:{})}},
+    ];
+    if(previous?.phoneNumber && previous.phoneNumber!==parsed.number)transactions.push({Delete:{TableName:table('CLAIM_TABLE_NAME'),Key:{id:phoneKey(previous.phoneNumber)},ConditionExpression:'accountSub=:sub',ExpressionAttributeValues:{':sub':sub}}});
+    try{await db.send(new TransactWriteCommand({TransactItems:transactions}));}
+    catch(error){
+      if((error as Error).name!=='TransactionCanceledException')throw error;
+      const occupied=await get('CLAIM_TABLE_NAME',newClaim);
+      if(occupied && occupied.accountSub!==sub)throw new Error('Ese teléfono ya está verificado en otra cuenta.');
+      throw new Error('No pudimos guardar la verificación. Actualizá e intentá otra vez.');
+    }
+    return true;
+  }
   if (operation === 'initializeClubAccess') {
     let claim = await get('CLAIM_TABLE_NAME', 'creator');
     if (!claim) {
@@ -88,8 +112,8 @@ export const handler = async (event: Event) => {
   if (avatarPath && (!(avatarPath.startsWith('profile-pictures/') || avatarPath.startsWith('profile-private/')) || avatarPath.length > 1024)) throw new Error('Foto inválida.');
   const raw = String(args.phoneNumber || '').trim();
   const phone = raw.startsWith('+') ? parsePhoneNumberFromString(raw) : undefined;
-  const optional=await phoneOptional(sub);
-  if ((!raw && !optional) || (raw && (!phone?.isValid() || phone.ext))) throw new Error('Ingresá un teléfono válido con + y código de país. Ejemplo: +54 9 11 2345 6789.');
+  if (!raw || !phone?.isValid() || phone.ext) throw new Error('Ingresá un teléfono válido con + y código de país. Ejemplo: +54 9 11 2345 6789.');
+  if(raw && (identityAttrs.phone_number_verified!=='true' || identityAttrs.phone_number!==phone.number))throw new Error('Verificá este teléfono por SMS antes de guardar el perfil.');
   const id = args.profileId || sub;
   const existing = await get('PROFILE_TABLE_NAME', id);
   if (existing && existing.owner?.split('::')[0] !== sub) throw new Error('No podés editar este perfil.');
@@ -129,7 +153,7 @@ export const handler = async (event: Event) => {
     {Put:{TableName:table('CLAIM_TABLE_NAME'),Item:{id:nickClaim,accountSub:sub,createdAt:now,updatedAt:now,__typename:'UniqueClaim'},ConditionExpression:'attribute_not_exists(id) OR accountSub=:sub',ExpressionAttributeValues:{':sub':sub}}},
     { ConditionCheck: { TableName: table('CLAIM_TABLE_NAME'), Key: { id: 'deleted-account:' + sub }, ConditionExpression: 'attribute_not_exists(id)' } },
     ...(newClaim ? [{ Put: { TableName: table('CLAIM_TABLE_NAME'), Item: { id: newClaim, accountSub: sub, createdAt: now, updatedAt: now, __typename: 'UniqueClaim' }, ConditionExpression: 'attribute_not_exists(id) OR accountSub = :sub', ExpressionAttributeValues: { ':sub': sub } } }] : []),
-    { Put: { TableName: table('ACCOUNT_TABLE_NAME'), Item: { id: sub, accountSub: sub, country, phoneNumber: number, phoneVerified: false, revision: revision + 1, createdAt: account?.createdAt || now, updatedAt: now, __typename: 'PrivateAccount' }, ConditionExpression: account ? 'revision = :revision' : 'attribute_not_exists(id)', ...(account ? { ExpressionAttributeValues: { ':revision': revision } } : {}) } },
+    { Put: { TableName: table('ACCOUNT_TABLE_NAME'), Item: { id: sub, accountSub: sub, country, phoneNumber: number, phoneVerified: Boolean(number && identityAttrs.phone_number_verified==='true' && identityAttrs.phone_number===number), revision: revision + 1, createdAt: account?.createdAt || now, updatedAt: now, __typename: 'PrivateAccount' }, ConditionExpression: account ? 'revision = :revision' : 'attribute_not_exists(id)', ...(account ? { ExpressionAttributeValues: { ':revision': revision } } : {}) } },
     { Put: { TableName: table('PROFILE_TABLE_NAME'), Item: item, ConditionExpression: existing ? '#owner = :owner' : 'attribute_not_exists(id)', ...(existing ? { ExpressionAttributeNames: { '#owner': 'owner' }, ExpressionAttributeValues: { ':owner': existing.owner } } : {}) } },
   ];
   if (account?.phoneNumber && account.phoneNumber !== number) transactions.push({ Delete: { TableName: table('CLAIM_TABLE_NAME'), Key: { id: phoneKey(account.phoneNumber) }, ConditionExpression: 'accountSub = :sub', ExpressionAttributeValues: { ':sub': sub } } });

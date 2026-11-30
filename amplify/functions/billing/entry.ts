@@ -1,7 +1,7 @@
 import {TransactWriteCommand} from '@aws-sdk/lib-dynamodb';
 import {db,read,table,mode,ensureCheckout} from './common';
 import {entryAmount,entryCheckoutId} from './entry-policy';
-import {assertActiveTournament,phoneOptional} from '../lifecycle';
+import {assertActiveTournament,assertVerifiedPhone} from '../lifecycle';
 export async function prepareEntry(sub:string,args:any){
  if(typeof args.invitationId!=='string' || args.invitationId.length>200)throw new Error('Invitación inválida.');
  const i=await read('INVITATION_TABLE_NAME',args.invitationId);if(!i || i.recipientSub!==sub || i.role!=='PARTICIPANT')throw new Error('Esta inscripción no te pertenece.');
@@ -11,7 +11,7 @@ export async function prepareEntry(sub:string,args:any){
  if(i.status!=='PENDING' || t.participantIds[i.rosterIndex]!==i.profileId || t.rosterStatuses[i.rosterIndex]!=='PENDING')throw new Error('El torneo ya no espera esta inscripción.');
  if(args.acceptTerms!==true || args.termsVersion!==(t.termsVersion || 0) || (i.termsVersion || 0)!==(t.termsVersion || 0))throw new Error('Aceptá las condiciones vigentes antes de pagar.');
  const noJudge=t.arbitrationMode==='ORGANIZER';if(noJudge && (args.acceptOrganizerDecision!==true || t.consentVersion!=='NO_JUDGE_V1'))throw new Error('Aceptá que el organizador decide el resultado.');
- const account=await read('ACCOUNT_TABLE_NAME',sub);if(!account?.phoneNumber && !await phoneOptional(sub))throw new Error('Completá tu teléfono en Mi perfil antes de pagar.');
+ await assertVerifiedPhone(sub);
  const id=entryCheckoutId(t.id,i.profileId),existing=await read('PAYMENT_TABLE_NAME',id);
  if(existing)return ensureCheckout(existing,sub);
  const now=new Date().toISOString(),request={id,kind:'ENTRY',tournamentId:t.id,participantProfileId:i.profileId,rosterIndex:i.rosterIndex,createdBySub:sub,tournamentName:t.name,status:'PENDING',amountCents:amount,currency:'ARS',paymentMode:mode(),

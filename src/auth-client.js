@@ -7,6 +7,7 @@ import {
   confirmResetPassword,
   confirmSignIn,
   confirmSignUp,
+  confirmUserAttribute,
   fetchUserAttributes,
   resendSignUpCode,
   fetchAuthSession,
@@ -16,6 +17,8 @@ import {
   signInWithRedirect,
   signOut,
   signUp,
+  sendUserAttributeVerificationCode,
+  updateUserAttribute,
 } from 'aws-amplify/auth';
 
 let configured = false;
@@ -83,7 +86,15 @@ function requireBackend() {
   if (!configured) throw new Error('El backend de Amplify todavía no está conectado.');
 }
 
-export { fetchUserAttributes, resendSignUpCode, confirmResetPassword, confirmSignIn, confirmSignUp, fetchAuthSession, resetPassword, signIn, signInWithRedirect, signOut, signUp };
+export { fetchUserAttributes, resendSignUpCode, confirmResetPassword, confirmSignIn, confirmSignUp, confirmUserAttribute, sendUserAttributeVerificationCode, updateUserAttribute, fetchAuthSession, resetPassword, signIn, signInWithRedirect, signOut, signUp };
+
+export async function confirmClubPhone(country) {
+  requireBackend();
+  const client = await profileClient();
+  const result = await client.mutations.confirmClubPhone({ country });
+  if (result.errors?.length) throw new Error(result.errors[0].message);
+  return result.data;
+}
 
 // El perfil público se comparte entre cabecera, cuenta y chat durante 15 segundos.
 // Sólo se recuerda el ID por cuenta; no se guardan teléfono ni tokens en este caché.

@@ -3,14 +3,13 @@ import {createHash} from 'node:crypto';
 import {CognitoIdentityProviderClient,ListUsersCommand} from '@aws-sdk/client-cognito-identity-provider';
 import {DynamoDBClient} from '@aws-sdk/client-dynamodb';
 import {DynamoDBDocumentClient,PutCommand} from '@aws-sdk/lib-dynamodb';
-import {parsePhoneNumberFromString} from 'libphonenumber-js/max';
 const cognito=new CognitoIdentityProviderClient({}),db=DynamoDBDocumentClient.from(new DynamoDBClient({}));
 type Event={triggerSource:string;userPoolId:string;userName:string;request:{userAttributes:Record<string,string>};response:Record<string,unknown>};
 export const handler=async(event:Event)=>{
  const attrs=event.request.userAttributes,email=String(attrs.email || '').trim().toLowerCase();
  if(!email || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Ingresá un correo válido.');
  const native=event.triggerSource==='PreSignUp_SignUp';
- if(native){const nick=String(attrs.nickname || '').trim(),phone=parsePhoneNumberFromString(attrs.phone_number || '');if(nick.length<3 || nick.length>24 || !phone?.isValid() || phone.ext)throw new Error('Completá el nick (3–24 caracteres) y un teléfono válido para crear tu cuenta.');}
+ if(native){const nick=String(attrs.nickname || '').trim();if(nick.length<3 || nick.length>24)throw new Error('Completá un nick de 3 a 24 caracteres.');}
  // Se revisan también las cuentas antiguas, cuyos correos conservaron mayúsculas.
  let token:string|undefined;
  do{const page=await cognito.send(new ListUsersCommand({UserPoolId:event.userPoolId,Limit:60,PaginationToken:token}));

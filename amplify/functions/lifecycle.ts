@@ -15,4 +15,10 @@ export function assertActiveTournament(row: any) {
 // Excepción privada asignada por el Creador al sub inmutable de Cognito.
 export async function phoneOptional(sub:string){return Boolean((await db.send(new GetCommand({TableName:process.env.CLAIM_TABLE_NAME!,Key:{id:'phone-optional:'+sub},ConsistentRead:true}))).Item);}
 
+export async function assertVerifiedPhone(sub:string){
+ const account=(await db.send(new GetCommand({TableName:process.env.ACCOUNT_TABLE_NAME!,Key:{id:sub},ConsistentRead:true}))).Item;
+ if(account?.phoneVerified!==true || !account.phoneNumber)throw new Error('Verificá tu teléfono por SMS en tu perfil antes de participar en torneos.');
+ return account;
+}
+
 export function assertOpenTournamentRoom(row:any,now=Date.now()){assertActiveTournament(row);if(roomIsClosed(row,now))throw new Error('La sala de este torneo ya cerró. El resultado se conserva en el historial.');}

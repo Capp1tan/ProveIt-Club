@@ -1,6 +1,6 @@
 import {preSignUp} from './auth/pre-sign-up/resource';
 import {adminConsole} from './functions/admin-console/resource';
-import {Policy,PolicyStatement} from 'aws-cdk-lib/aws-iam';
+import {Policy,PolicyStatement,Role,ServicePrincipal} from 'aws-cdk-lib/aws-iam';
 import { billing } from './functions/billing/resource';
 import { maintenance } from './functions/maintenance/resource';
 import { paymentWebhook } from './functions/payment-webhook/resource';
@@ -15,7 +15,7 @@ import { createTournament } from './functions/create-tournament/resource';
 import { social } from './functions/social/resource';
 import { publicGallery } from './functions/public-gallery/resource';
 import { Table, CfnTable, AttributeType, BillingMode } from 'aws-cdk-lib/aws-dynamodb';
-import { Duration, RemovalPolicy } from 'aws-cdk-lib';
+import { Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import { LogRetention, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { CfnUserPool } from 'aws-cdk-lib/aws-cognito';
 
@@ -24,6 +24,43 @@ const backend = defineBackend({ auth, data, storage, createTournament, respondIn
 // Mantiene un mínimo razonable, sin obligar a combinar mayúsculas, números o símbolos.
 // Amplify aplica una política más estricta por defecto, así que se fija explícitamente.
 const userPoolResource = backend.auth.resources.userPool.node.defaultChild as CfnUserPool;
+// El teléfono se verifica después de confirmar el correo. El alta no incluye
+// phone_number para que Cognito mantenga el código inicial por email.
+userPoolResource.autoVerifiedAttributes = ['email', 'phone_number'];
+userPoolResource.userAttributeUpdateSettings = {
+  attributesRequireVerificationBeforeUpdate: ['phone_number'],
+};
+// Cognito sólo usa este rol para entregar códigos de verificación telefónica.
+// La verificación del correo conserva su flujo actual.
+const userPoolStack = Stack.of(backend.auth.resources.userPool);
+// Tiene que ser estable y no referenciar el ID del User Pool: Cognito depende
+// del rol y un rol que dependa del User Pool produciría una dependencia cíclica.
+const smsExternalId = `proveit-cognito-sms-${userPoolStack.stackName}`;
+const cognitoSmsRole = new Role(backend.auth.resources.userPool.stack, 'ProveitCognitoSmsRole', {
+  assumedBy: new ServicePrincipal('cognito-idp.amazonaws.com', {
+    conditions: {
+      StringEquals: {
+        'sts:ExternalId': smsExternalId,
+        'aws:SourceAccount': userPoolStack.account,
+      },
+      // El comodín evita el ciclo CloudFormation; la cuenta y el ExternalId
+      // reducen el trust al user pool de este backend.
+      ArnLike: {
+        'aws:SourceArn': userPoolStack.formatArn({
+          service: 'cognito-idp',
+          resource: 'userpool',
+          resourceName: '*',
+        }),
+      },
+    },
+  }),
+});
+cognitoSmsRole.addToPolicy(new PolicyStatement({ actions: ['sns:Publish'], resources: ['*'] }));
+userPoolResource.smsConfiguration = { snsCallerArn: cognitoSmsRole.roleArn, externalId: smsExternalId };
+userPoolResource.verificationMessageTemplate = {
+  ...userPoolResource.verificationMessageTemplate,
+  smsMessage: 'Tu código de verificación de ProveIt Club es {####}.',
+};
 userPoolResource.policies = {
   ...userPoolResource.policies,
   passwordPolicy: {
@@ -67,6 +104,8 @@ for(const [model,env] of [['Profile','PROFILE_TABLE_NAME'],['Tournament','TOURNA
 }
 backend.data.resources.tables['Tournament'].grant(backend.social.resources.lambda,'dynamodb:ConditionCheckItem');
 backend.data.resources.tables['UniqueClaim'].grant(backend.social.resources.lambda,'dynamodb:ConditionCheckItem');
+backend.data.resources.tables['PrivateAccount'].grant(backend.social.resources.lambda,'dynamodb:GetItem');
+backend.social.addEnvironment('ACCOUNT_TABLE_NAME',backend.data.resources.tables['PrivateAccount'].tableName);
 // Acceso mínimo: leer perfiles registrados y crear torneos validados.
 const profiles = backend.data.resources.tables['Profile'];
 const tournaments = backend.data.resources.tables['Tournament'];
