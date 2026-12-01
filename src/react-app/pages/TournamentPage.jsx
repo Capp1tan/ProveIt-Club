@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { configureAmplify, getCurrentUser, avatarUrl } from '../../auth-client.js';
+import { communityAction } from '../../community-api.js';
 import { getClubTournament, registeredProfiles, pendingRoomInvitations, watchTournamentLobby, ensureClubTournamentDraw, recordClubDuelResult } from '../../tournaments-api.js';
 import { loadBadges, badgeElements, initializeAccess } from '../../badges.js';
 import { createRealLobby } from '../../tournament-real-lobby.js';
@@ -73,6 +74,45 @@ function resultPanel(t, profiles, user, onSaved) {
   details.append(form); return details;
 }
 
+function chestClaimPanel(t, user, profiles) {
+  if (t.status !== 'COMPLETED' || !t.winnerProfileId || t.resultKind === 'SANCTION') return null;
+  const profileId = t.participantIds?.find((id) => owner(profiles.get(id)) === user?.userId);
+  if (!profileId) return null;
+  const section = node('section', '', 'tournament-panel react-chest-claim');
+  section.append(node('h2', 'Cofre del torneo'));
+  const message = node('p', 'Verificando tu reclamo…', 'field-help'); message.setAttribute('role', 'status');
+  const claim = node('button', 'Reclamar cofre', 'primary-button'); claim.type = 'button'; claim.disabled = true;
+  const inventory = node('a', 'Ir al inventario ↗', 'react-chest-inventory-link'); inventory.href = '/perfil'; inventory.hidden = true;
+  let claimSettled = false;
+  section.append(node('p', 'Reclamalo antes de que cierre la sala. Después quedará guardado en el inventario de tu perfil para abrirlo cuando quieras.', 'field-help'), message, claim, inventory);
+  const closesAt = Number(t.roomClosesAt || (Number.isFinite(Date.parse(t.decidedAt)) ? Date.parse(t.decidedAt) + 5 * 60 * 1000 : NaN));
+  const expired = t.roomClosed || !Number.isFinite(closesAt) || Date.now() >= closesAt;
+  if (expired) {
+    message.textContent = 'El plazo para reclamar ya cerró. Si lo reclamaste, encontrás el cofre y las recompensas en el inventario de tu perfil.';
+    claim.hidden = true; inventory.hidden = true;
+  } else {
+    claim.disabled = false;
+    const timer = node('small', `Disponible hasta ${new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(closesAt)}.`);
+    section.append(timer);
+    void communityAction('CHEST_STATUS', { tournamentId: t.id, targetProfileId: profileId }).then((status) => {
+      if (!section.isConnected || claimSettled) return;
+      if (status.claimed) { message.textContent = 'Cofre reclamado y guardado en tu inventario.'; claim.hidden = true; inventory.hidden = false; }
+      else { message.textContent = 'Todavía no reclamaste el cofre.'; }
+    }).catch(() => { if (section.isConnected) message.textContent = 'Podés reclamarlo ahora; el servidor comprobará el plazo.'; });
+    claim.addEventListener('click', async () => {
+      if (claim.disabled) return;
+      claim.disabled = true; message.textContent = 'Guardando el cofre en tu inventario…';
+      try {
+        const result = await communityAction('CHEST_CLAIM', { tournamentId: t.id, targetProfileId: profileId });
+        claimSettled = true;
+        message.textContent = result.alreadyClaimed ? 'Este cofre ya está guardado en tu inventario.' : 'Cofre reclamado y guardado en tu inventario.';
+        claim.hidden = true; inventory.hidden = false;
+      } catch (error) { message.textContent = error.message || 'No pudimos reclamar el cofre.'; claim.disabled = Date.now() >= closesAt; }
+    });
+  }
+  return section;
+}
+
 export default function TournamentPage() {
   const { status: authStatus, user } = useAuth();
   const navigate = useNavigate();
@@ -85,7 +125,7 @@ export default function TournamentPage() {
   useEffect(() => {
     if (!host.current || authStatus !== 'signed-in') return undefined;
     document.body.classList.add('proveit-theme');
-    let alive = true, refreshBusy = false, refreshAgain = false, stopped = false, subscription, retryTimer, pollTimer, clockTimer, pendingInvites = [], connected = false;
+    let alive = true, refreshBusy = false, refreshAgain = false, stopped = false, subscription, retryTimer, pollTimer, clockTimer, claimDeadlineTimer, pendingInvites = [], connected = false;
     let currentUser = null, currentTournament = null, profiles = new Map(), cleanupChat, chatNode = null, chatRoomId = '', boardCleanup, boardNode, lastVersion = '', previousWinner = '';
     const container = host.current; container.replaceChildren();
     const peopleButton = (profileId, name) => playerLink(profileId, name, profiles);
@@ -106,14 +146,17 @@ export default function TournamentPage() {
 
     function render(t, { invitations = [], invitationError = false } = {}) {
       if (!alive || !container.isConnected) return;
+      clearTimeout(claimDeadlineTimer);
       cleanupDraw();
       if (t.roomClosed || roomIsClosed(t)) {
         closeChat(); container.replaceChildren(); const closed = node('section', '', 'tournament-panel room-closed');
-        closed.append(node('h1', 'La sala está cerrada'), node('p', t.name || 'Torneo finalizado'), node('p', 'Pasaron los cinco minutos posteriores al resultado. La sala y el chat ya no están disponibles. Tu participación se conserva en el historial.'));
+        closed.append(node('h1', 'La sala está cerrada'), node('p', t.name || 'Torneo finalizado'), node('p', 'Pasaron los cinco minutos posteriores al resultado. La sala y el chat ya no están disponibles. Si reclamaste el cofre a tiempo, quedó guardado en el inventario de tu perfil.'));
         const history = node('a', 'Ir a mi historial ↗', 'primary-button react-history-link'); history.href = '/perfil'; closed.append(history); container.append(closed); setPhase('closed'); return;
       }
       const winnerJustRecorded = Boolean(t.winnerProfileId && currentTournament?.id === t.id && !currentTournament.winnerProfileId);
       currentTournament = t;
+      const roomClosesAt = Number(t.roomClosesAt || (Number.isFinite(Date.parse(t.decidedAt)) ? Date.parse(t.decidedAt) + 5 * 60 * 1000 : NaN));
+      if (t.status === 'COMPLETED' && Number.isFinite(roomClosesAt) && Date.now() < roomClosesAt) claimDeadlineTimer = setTimeout(() => void refresh(true), Math.max(50, roomClosesAt - Date.now() + 50));
       if (chatRoomId !== t.id) { closeChat(); chatNode = node('section', '', 'react-tournament-chat'); chatNode.setAttribute('aria-label', 'Chat del torneo'); chatNode.id = 'reactTournamentChat'; cleanupChat = mountChat(chatNode, { roomType: 'TOURNAMENT', roomId: t.id }); chatRoomId = t.id; }
       container.replaceChildren();
       const format = formats.find((item) => item.id === t.format);
@@ -157,6 +200,7 @@ export default function TournamentPage() {
         try { const audit = drawAudit(t); if (audit) container.append(audit); } catch {}
       }
       const decision = resultPanel(t, profiles, currentUser, () => void refresh(true)); if (decision) container.append(decision);
+      const chestClaim = chestClaimPanel(t, currentUser, profiles); if (chestClaim) container.append(chestClaim);
       if (t.status === 'COMPLETED') container.append(judgeComments(t.id));
       if (t.judgeIds?.length || currentUser?.userId === t.createdBySub) {
         const canEditRules = currentUser?.userId === t.createdBySub || t.judgeIds?.some((judgeId, index) => owner(profiles.get(judgeId)) === currentUser?.userId && statuses[t.participantIds.length + index] === 'ACCEPTED');
@@ -181,7 +225,7 @@ export default function TournamentPage() {
         let t = await getClubTournament(id);
         if (!t) throw new Error('Este torneo fue eliminado o ya no está disponible.');
         if (!usesCompetition(t) && !t.draw && t.rosterStatuses?.length && t.rosterStatuses.every((state) => state === 'ACCEPTED') && currentUser?.userId === t.createdBySub) t = await ensureClubTournamentDraw(id) || t;
-        const version = `${t.updatedAt || ''}:${t.draw || ''}:${t.winnerProfileId || ''}:${t.rosterStatuses?.join(',') || ''}`;
+        const version = `${t.updatedAt || ''}:${t.draw || ''}:${t.winnerProfileId || ''}:${t.rosterStatuses?.join(',') || ''}:${t.roomClosed || roomIsClosed(t)}`;
         const revealing = container.querySelector('#tournamentDraw[data-revealing]');
         if (revealing && version === lastVersion) return;
         if (version !== lastVersion) {
@@ -218,7 +262,7 @@ export default function TournamentPage() {
     document.addEventListener('visibilitychange', onVisible); window.addEventListener('proveit:invitation-updated', onInvitation);
     void initialize();
     return () => {
-      alive = false; stopped = true; clearTimeout(retryTimer); clearInterval(pollTimer); clearInterval(clockTimer); subscription?.unsubscribe();
+      alive = false; stopped = true; clearTimeout(retryTimer); clearTimeout(claimDeadlineTimer); clearInterval(pollTimer); clearInterval(clockTimer); subscription?.unsubscribe();
       document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('proveit:invitation-updated', onInvitation);
       cleanupDraw(); closeChat(); realLobby.destroy(); container.replaceChildren();
       document.body.classList.remove('proveit-theme');

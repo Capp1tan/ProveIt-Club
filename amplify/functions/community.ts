@@ -22,19 +22,44 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   return roomIsClosed(t,serverNow)?{id:t.id,name:t.name,roomClosed:true,roomClosesAt:roomDeadline(t),serverNow}:{...t,roomClosesAt:roomDeadline(t),serverNow};
  }
  const social=async(pk:string,sk='STATE')=>(await db.send(new GetCommand({TableName:env('SOCIAL_TABLE_NAME'),Key:{pk,sk},ConsistentRead:true}))).Item;
- if(a.action==='COMMUNITY_CHESTS' || a.action==='COMMUNITY_OPEN_CHEST'){
+ if(['COMMUNITY_CHESTS','COMMUNITY_OPEN_CHEST','COMMUNITY_CHEST_STATUS','COMMUNITY_CHEST_CLAIM'].includes(a.action)){
   if(typeof a.targetProfileId!=='string' || !/^[\da-f-]{36}$/i.test(a.targetProfileId))throw new Error('Perfil inválido.');
   const p=await get('PROFILE_TABLE_NAME',a.targetProfileId);
   if(!p || owner(p)!==sub)throw new Error('Sólo podés consultar tus propios cofres.');
-  const pk='USER#'+sub,table=env('SOCIAL_TABLE_NAME');
+  const pk='USER#'+sub,table=env('SOCIAL_TABLE_NAME'),creator=await get('CLAIM_TABLE_NAME','creator'),isCreator=creator?.accountSub===sub;
+  if(a.action==='COMMUNITY_CHEST_STATUS' || a.action==='COMMUNITY_CHEST_CLAIM'){
+   if(typeof a.tournamentId!=='string' || !/^[\da-f-]{36}$/i.test(a.tournamentId))throw new Error('Torneo inválido.');
+   const tournament=await get('TOURNAMENT_TABLE_NAME',a.tournamentId);assertActiveTournament(tournament);
+   if(!tournament || tournament.status!=='COMPLETED' || !tournament.winnerProfileId || tournament.resultKind==='SANCTION' || tournament.creationPaymentStatus==='REVERSED')throw new Error('Este torneo no tiene un cofre disponible para reclamar.');
+   const participantIndex=tournament.participantIds?.indexOf(a.targetProfileId) ?? -1;
+   if(participantIndex<0 || (tournament.rosterStatuses && tournament.rosterStatuses[participantIndex]!=='ACCEPTED'))throw new Error('Sólo los participantes confirmados pueden reclamar este cofre.');
+   const closesAt=roomDeadline(tournament);
+   if(!closesAt)throw new Error('No se pudo determinar el plazo para reclamar.');
+   const Key={pk,sk:'CHEST#'+tournament.id},existing=(await db.send(new GetCommand({TableName:table,Key,ConsistentRead:true}))).Item;
+   if(a.action==='COMMUNITY_CHEST_STATUS')return {claimed:existing?.isTest===false || (isCreator && existing?.type==='CHEST'),claimedAt:existing?.claimedAt || existing?.awardedAt || null,roomClosesAt:closesAt,roomClosed:Date.now()>=closesAt};
+   if(Date.now()>=closesAt)throw new Error('Se cerró el plazo para reclamar el cofre de este torneo.');
+   if(existing?.isTest===false)return {claimed:true,alreadyClaimed:true,chestId:tournament.id};
+   const now=new Date().toISOString();
+   try{
+    if(existing?.type==='CHEST')await db.send(new UpdateCommand({TableName:table,Key,UpdateExpression:'SET #status=:available,isTest=:real,claimedAt=:now,awardedAt=:now,sourceTournamentName=:name REMOVE rewardId,rewardName,rewardChance,rewardLabel,openedAt',ConditionExpression:'attribute_exists(pk) AND (attribute_not_exists(isTest) OR isTest=:test)',ExpressionAttributeNames:{'#status':'status'},ExpressionAttributeValues:{':available':'AVAILABLE',':real':false,':test':true,':now':now,':name':String(tournament.name || 'Torneo').slice(0,100)}}));
+    else await db.send(new PutCommand({TableName:table,Item:{pk,sk:'CHEST#'+tournament.id,type:'CHEST',sourceTournamentId:tournament.id,sourceTournamentName:String(tournament.name || 'Torneo').slice(0,100),status:'AVAILABLE',isTest:false,claimedAt:now,awardedAt:now},ConditionExpression:'attribute_not_exists(pk)'}));
+   }catch(error){
+    if((error as Error).name!=='ConditionalCheckFailedException')throw error;
+    const latest=(await db.send(new GetCommand({TableName:table,Key,ConsistentRead:true}))).Item;
+    if(latest?.isTest===false)return {claimed:true,alreadyClaimed:true,chestId:tournament.id};
+    throw new Error('No pudimos guardar el cofre. Actualizá la sala y reintentá.');
+   }
+   return {claimed:true,alreadyClaimed:false,chestId:tournament.id,claimedAt:now};
+  }
   const readChests=async()=>{const rows:any[]=[];let key;do{const page=await db.send(new QueryCommand({TableName:table,KeyConditionExpression:'pk=:pk AND begins_with(sk,:prefix)',ExpressionAttributeValues:{':pk':pk,':prefix':'CHEST#'},ExclusiveStartKey:key,ConsistentRead:true}));rows.push(...(page.Items || []));key=page.LastEvaluatedKey;}while(key);return rows;};
   if(a.action==='COMMUNITY_CHESTS'){
-   const rows=await readChests(),opened=rows.filter(row=>row.status==='OPENED').sort((x,y)=>String(x.openedAt).localeCompare(String(y.openedAt)));
-   return {available:rows.filter(row=>row.status==='AVAILABLE').map(row=>({id:row.sourceTournamentId,awardedAt:row.awardedAt})).sort((x,y)=>x.awardedAt.localeCompare(y.awardedAt)),openedCount:opened.length,achievementDate:opened.length>=100?opened[99].openedAt:null,recentRewards:opened.slice(-8).reverse().map(row=>({id:row.sourceTournamentId,label:row.rewardLabel,rarity:row.rewardName,openedAt:row.openedAt}))};
+   const rows=(await readChests()).filter(row=>isCreator || row.isTest===false),opened=rows.filter(row=>row.status==='OPENED').sort((x,y)=>String(x.openedAt).localeCompare(String(y.openedAt)));
+   return {available:rows.filter(row=>row.status==='AVAILABLE').map(row=>({id:row.sourceTournamentId,awardedAt:row.claimedAt || row.awardedAt,tournamentName:row.sourceTournamentName || 'Cofre de prueba'})).sort((x,y)=>String(x.awardedAt).localeCompare(String(y.awardedAt))),openedCount:opened.length,achievementDate:opened.length>=100?opened[99].openedAt:null,rewards:opened.slice().reverse().map(row=>({id:row.sourceTournamentId,label:row.rewardLabel,rarity:row.rewardName,rarityId:row.rewardId,tournamentName:row.sourceTournamentName || '',openedAt:row.openedAt}))};
   }
   if(typeof a.chestId!=='string' || !/^[\da-f-]{36}$/i.test(a.chestId))throw new Error('Cofre inválido.');
   const Key={pk,sk:'CHEST#'+a.chestId},existing=(await db.send(new GetCommand({TableName:table,Key,ConsistentRead:true}))).Item;
   if(!existing || existing.type!=='CHEST')throw new Error('Ese cofre no está en tu inventario.');
+  if(existing.isTest!==false && !isCreator)throw new Error('Ese cofre de prueba sólo está disponible para Capitán.');
   if(existing.status==='OPENED')return {chestId:a.chestId,reward:{id:existing.rewardId,name:existing.rewardName,chance:existing.rewardChance,label:existing.rewardLabel},openedAt:existing.openedAt};
   if(existing.status!=='AVAILABLE')throw new Error('Este cofre no se puede abrir.');
   const reward=drawChestReward(),openedAt=new Date().toISOString();

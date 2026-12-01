@@ -76,7 +76,7 @@ export default function RewardChestPreview({ profileId }) {
   const [stage, setStage] = useState('ready');
   const [winner, setWinner] = useState(null);
   const [reel, setReel] = useState([]);
-  const [inventory, setInventory] = useState({ available: [], openedCount: 0, recentRewards: [] });
+  const [inventory, setInventory] = useState({ available: [], openedCount: 0, rewards: [] });
   const [inventoryLoading, setInventoryLoading] = useState(true);
   const [previewOnly, setPreviewOnly] = useState(false);
   const [requesting, setRequesting] = useState(false);
@@ -103,7 +103,7 @@ export default function RewardChestPreview({ profileId }) {
     if (!profileId) return undefined;
     let active = true;
     void communityAction('CHESTS', { targetProfileId: profileId }).then((result) => {
-      if (active) setInventory({ available: result.available || [], openedCount: result.openedCount || 0, recentRewards: result.recentRewards || [] });
+      if (active) setInventory({ available: result.available || [], openedCount: result.openedCount || 0, rewards: result.rewards || [] });
     }).catch((error) => { if (active) setNotice(error.message || 'No pudimos cargar tus cofres.'); }).finally(() => { if (active) setInventoryLoading(false); });
     return () => { active = false; };
   }, [profileId]);
@@ -125,7 +125,7 @@ export default function RewardChestPreview({ profileId }) {
       setReel(makeReel(selected));
       x.set(0);
       if (!preview) {
-        setInventory((current) => ({ ...current, available: current.available.filter((item) => item.id !== chest.id), openedCount: current.openedCount + 1, recentRewards: [{ id: chest.id, label: selected.label, rarity: selected.name, openedAt: new Date().toISOString() }, ...current.recentRewards].slice(0, 8) }));
+        setInventory((current) => ({ ...current, available: current.available.filter((item) => item.id !== chest.id), openedCount: current.openedCount + 1, rewards: [{ id: chest.id, label: selected.label, rarity: selected.name, rarityId: selected.id, tournamentName: chest.tournamentName || '', openedAt: new Date().toISOString() }, ...current.rewards] }));
         window.dispatchEvent(new Event('proveit:chest-opened'));
         setRevealMessage('La recompensa quedó guardada en tu historial.');
       } else setRevealMessage('Vista previa: no consume un cofre ni acredita una recompensa.');
@@ -187,15 +187,15 @@ export default function RewardChestPreview({ profileId }) {
   }, [stage, winner, x]);
 
   return <section className="reward-chest-preview league-panel" aria-labelledby="reward-chest-preview-title">
-    <div className="reward-chest-preview-copy"><p className="league-eyebrow">RECOMPENSAS DEL CLUB</p><h2 id="reward-chest-preview-title">Tus cofres se acumulan.</h2><p>Recibís un cofre al finalizar cada torneo en el que participes. Abrilos cuando quieras.</p><p className="reward-chest-inventory-count" aria-live="polite">{inventoryLoading ? 'Cargando inventario…' : <><strong>{inventory.available.length}</strong> {inventory.available.length === 1 ? 'cofre disponible' : 'cofres disponibles'} · <strong>{inventory.openedCount}</strong> abiertos</>}</p></div>
-    <div className="reward-chest-preview-actions"><button className="reward-chest-preview-button" type="button" onClick={() => { resetPreview(); setOpen(true); }}><span className="reward-chest-mini" aria-hidden="true">◇</span><span><strong>{inventory.available.length ? 'Abrir un cofre' : 'Ver cofres'}</strong><small>{inventoryLoading ? 'Cargando inventario…' : inventory.available.length ? `${inventory.available.length} acumulado${inventory.available.length === 1 ? '' : 's'}` : 'Consultar probabilidades y animación'}</small></span><b aria-hidden="true">↗</b></button><p>Al llegar a 100 cofres abiertos, desbloqueás un logro.</p></div>
-    {inventory.recentRewards.length > 0 && <div className="reward-chest-history"><strong>Últimas recompensas</strong><ul>{inventory.recentRewards.slice(0, 3).map((item) => <li key={item.id}><span>{item.label}</span><small>{item.rarity}</small></li>)}</ul></div>}
+    <div className="reward-chest-preview-copy"><p className="league-eyebrow">RECOMPENSAS DEL CLUB</p><h2 id="reward-chest-preview-title">Tu inventario.</h2><p>Reclamá los cofres al terminar cada torneo, antes del cierre de la sala. Después quedan guardados acá para abrirlos cuando quieras.</p><p className="reward-chest-inventory-count" aria-live="polite">{inventoryLoading ? 'Cargando inventario…' : <><strong>{inventory.available.length}</strong> {inventory.available.length === 1 ? 'cofre disponible' : 'cofres disponibles'} · <strong>{inventory.openedCount}</strong> abiertos</>}</p></div>
+    <div className="reward-chest-preview-actions"><button className="reward-chest-preview-button" type="button" onClick={() => { resetPreview(); setOpen(true); }}><span className="reward-chest-mini" aria-hidden="true">◇</span><span><strong>Inventario</strong><small>{inventoryLoading ? 'Cargando…' : `${inventory.available.length} cofres · ${inventory.openedCount} recompensas`}</small></span><b aria-hidden="true">↗</b></button><p>Al llegar a 100 cofres abiertos, desbloqueás un logro.</p></div>
+    {inventory.rewards.length > 0 && <div className="reward-chest-history"><strong>Últimas recompensas</strong><ul>{inventory.rewards.slice(0, 3).map((item) => <li key={item.id}><span>{item.label}</span><small>{item.rarity}</small></li>)}</ul></div>}
     {notice && !open && <p className="reward-chest-notice" role="status">{notice}</p>}
 
     <AnimatePresence>
       {open && <motion.div className="reward-chest-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.38, ease: 'easeInOut' } }} onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
         <motion.section className="reward-chest-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}>
-          <header className="reward-chest-dialog-head"><div><p className="league-eyebrow">PROVEIT CLUB · COFRES</p><h2 id={titleId}>Una sorpresa para tu recorrido.</h2><p className="reward-chest-dialog-count">Tenés <strong>{inventory.available.length}</strong> {inventory.available.length === 1 ? 'cofre guardado' : 'cofres guardados'}.</p></div><button className="reward-chest-close" type="button" onClick={() => setOpen(false)} aria-label="Cerrar vista previa">×</button></header>
+          <header className="reward-chest-dialog-head"><div><p className="league-eyebrow">PROVEIT CLUB · INVENTARIO</p><h2 id={titleId}>Tus cofres y recompensas.</h2><p className="reward-chest-dialog-count">Tenés <strong>{inventory.available.length}</strong> {inventory.available.length === 1 ? 'cofre guardado' : 'cofres guardados'} y <strong>{inventory.rewards.length}</strong> recompensas abiertas.</p></div><button className="reward-chest-close" type="button" onClick={() => setOpen(false)} aria-label="Cerrar inventario">×</button></header>
           <div className={`reward-chest-opening${stage === 'revealed' ? ' has-reveal' : ''}`}>
             <div className={`reward-chest-spotlight${stage === 'unlocking' || stage === 'spinning' ? ' is-charged' : ''}`} />
             <AnimatePresence mode="wait" initial={false}>
@@ -220,6 +220,7 @@ export default function RewardChestPreview({ profileId }) {
             </AnimatePresence>
           </div>
           {notice && open && <p className="reward-chest-notice" role="alert">{notice}</p>}
+          {stage === 'ready' && <div className="reward-chest-inventory-lists"><section><h3>Cofres disponibles</h3>{inventory.available.length ? <ul>{inventory.available.map((item) => <li key={item.id}><span><strong>{item.tournamentName || 'Cofre del torneo'}</strong><small>{item.awardedAt ? new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(item.awardedAt)) : 'Disponible'}</small></span><b aria-hidden="true">◇</b></li>)}</ul> : <p>No hay cofres pendientes. Reclamá uno en la sala al terminar un torneo.</p>}</section><section><h3>Recompensas obtenidas</h3>{inventory.rewards.length ? <ul>{inventory.rewards.map((item) => <li key={`${item.id}-${item.openedAt}`} className={item.rarityId ? `rarity-${item.rarityId}` : ''}><span><strong>{item.label}</strong><small>{item.rarity}{item.tournamentName ? ` · ${item.tournamentName}` : ''}</small></span><time dateTime={item.openedAt}>{item.openedAt ? new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(item.openedAt)) : ''}</time></li>)}</ul> : <p>Las recompensas aparecerán acá cuando abras un cofre.</p>}</section></div>}
           {stage === 'ready' && <div className="reward-chest-odds" aria-label="Probabilidades y posibles recompensas">{chestTiers.map((tier) => <div className={`rarity-${tier.id}`} key={tier.id}><span><i />{tier.name}<b>{formatChestChance(tier.chance)}%</b></span><small>{tier.rewards.join(' · ')}</small></div>)}</div>}
           <div className="reward-chest-dialog-footer"><p>La recompensa queda guardada al confirmar la apertura. La vista previa no consume cofres.</p>{stage === 'ready' ? <div className="reward-chest-footer-actions">{inventory.available.length > 0 && <button className="reward-chest-open-button" type="button" disabled={requesting} onClick={() => void beginOpen(false)}>{requesting ? 'Abriendo…' : 'Abrir cofre'} <span aria-hidden="true">↗</span></button>}<button className="reward-chest-preview-link" type="button" disabled={requesting} onClick={() => void beginOpen(true)}>Probar animación</button></div> : stage === 'revealed' ? <div className="reward-chest-footer-actions"><button className="reward-chest-open-button" type="button" onClick={resetPreview}>Volver al inventario</button></div> : <span className="reward-chest-spinning-note">La animación está sincronizada con la selección del servidor.</span>}</div>
         </motion.section>
