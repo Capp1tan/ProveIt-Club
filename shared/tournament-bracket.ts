@@ -27,9 +27,15 @@ export function buildBracket(format:string,players:Player[]) {
     rounds.push({ name:'Prueba compartida',group:'Participantes',matches:[{ id:'prueba-1',entrants:players }] });
   } else {
     let size=2; while(size<players.length) size*=2;
-    // Distribuir los descansos evita cruces vacíos en la primera ronda.
-    const byes=size-players.length; const slots: Slot[]=[]; let p=0;
-    for(let m=0;m<size/2;m++) { slots.push(players[p++]); slots.push(m<byes ? null : players[p++]); }
+    // Ubicar a los jugadores según un sembrado estándar distribuye los pases
+    // libres por mitades distintas y evita que quienes descansan se crucen
+    // antes de tiempo. Los puestos vacíos se resuelven como pases libres.
+    const seedOrder=[1,2];
+    while(seedOrder.length<size){
+      const nextSize=seedOrder.length*2;
+      seedOrder.splice(0,seedOrder.length,...seedOrder.flatMap(seed=>[seed,nextSize+1-seed]));
+    }
+    const slots: Slot[]=seedOrder.map(seed=>players[seed-1] || null);
     const upper: Match[][]=[];
     let current=slots;
     for(let r=1;current.length>1;r++) {

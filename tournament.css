@@ -108,6 +108,20 @@ html[data-theme] body.proveit-theme #tournamentDraw .draw-match{background:trans
 #tournamentDraw .participant-trigger .club-badges{grid-column:2;padding:0;flex-wrap:nowrap;overflow:hidden;min-width:0}
 #tournamentDraw .draw-player :is(.winner-tag,.draw-self){flex-shrink:0;padding-left:0}
 
+/* La vista previa usa la misma geometría que la llave real. */
+.tournament-preview .draw-board{overflow-x:auto;overflow-y:hidden;max-width:100%;scrollbar-color:#737cff #121722}
+.tournament-preview .draw-canvas{align-items:stretch;gap:48px}
+.tournament-preview .draw-round{flex:0 0 clamp(220px,35vw,315px)}
+.tournament-preview .draw-round h3{font-size:14px}
+.tournament-preview .round-matches{gap:28px}
+.tournament-preview .draw-player{box-sizing:border-box;height:76px;min-height:76px;min-width:0;flex-wrap:nowrap;border:1px solid var(--site-line);border-radius:8px;background:var(--site-raised);padding:0 10px;color:var(--site-text)}
+.tournament-preview .draw-player>.participant-trigger{flex:1 1 0;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:32px 21px;gap:2px 8px;padding:4px 0}
+.tournament-preview .draw-player .participant-name{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tournament-preview .draw-player .club-badges{grid-column:2;grid-row:2;display:flex;flex-wrap:nowrap;gap:5px;min-width:0;max-width:100%;padding:0;overflow:hidden}
+.tournament-preview .draw-player :is(.winner-tag,.draw-self){flex-shrink:0;padding-left:0}
+.tournament-preview .draw-match>.draw-versus{background:var(--site-panel);border:0;border-block:1px solid var(--site-line);padding:3px 8px}
+@media(max-width:700px){.tournament-preview .draw-canvas{gap:24px}.tournament-preview .draw-round{flex-basis:clamp(190px,44vw,260px)}}
+
 /* Make every matchup read as two separate entries, regardless of bracket format. */
 .draw-match>.draw-versus{margin:0;padding:4px 8px;text-align:center;color:var(--site-muted);font-size:10px;font-weight:700;letter-spacing:.12em;border-block:1px solid var(--site-line)}
 .draw-canvas:not(.draw-canvas-duel) .draw-match>.draw-player{box-sizing:border-box;border:1px solid var(--site-line);border-radius:8px;background:var(--site-raised);padding:8px 10px;min-height:48px}

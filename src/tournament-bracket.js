@@ -2,7 +2,7 @@ import {resolveBracket} from '../shared/tournament-bracket.ts';
 import {connectBracket} from './bracket-lines.js';
 const element=(tag,text='',className='')=>{const node=document.createElement(tag);node.textContent=text;node.className=className;return node;};
 export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,roundLimit}={}) {
-  const section=element('section','','tournament-panel'); if(!preview)section.id='tournamentDraw';
+  const section=element('section','','tournament-panel'+(preview?' tournament-preview':'')); if(!preview)section.id='tournamentDraw';
   const header=element('header','','bracket-reveal-header');
   const status=element('h2',preview?'Vista previa de la llave':winnerId?'Torneo finalizado':'Cruces sorteados','bracket-reveal-status');
   status.setAttribute('aria-live','polite');
