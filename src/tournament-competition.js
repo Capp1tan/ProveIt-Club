@@ -24,8 +24,10 @@ export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
  if(pending.length){root.append(el('p','La llave fue modificada. Inicio detenido hasta que los afectados acepten su nueva posición.','tournament-notice'));if(mine && pending.includes(mine)){const accept=el('button','Acepto la llave modificada','primary-button');accept.type='button';accept.addEventListener('click',()=>void act('ACCEPT_DRAW',{drawRevision:s.revision}));root.append(accept);}}
  if(t.draw && sub===t.createdBySub){
  const details=el('details'),summary=el('summary','Cambiar posiciones antes del inicio'),form=el('form','','community-form'),from=el('select'),to=el('select'),reason=el('input');
- for(const field of [from,to]){const none=el('option','Elegí un participante');none.value='';field.append(none);t.participantIds.forEach((id,i)=>{const o=el('option',t.participantNames[i]);o.value=id;field.append(o);});field.required=true;}
- for(const [label,field] of [['Primera posición',from],['Intercambiar con',to],['Motivo visible para todos',reason]]){const l=el('label',label);l.append(field);form.append(l);}reason.required=true;reason.minLength=5;reason.maxLength=250;
+ let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
+ const competitors=teams.length?teams.map(team=>({id:team.id,name:team.name})):t.participantIds.map((id,i)=>({id,name:t.participantNames[i]}));
+ for(const field of [from,to]){const none=el('option',teams.length?'Elegí un equipo':'Elegí un participante');none.value='';field.append(none);competitors.forEach(({id,name})=>{const o=el('option',name);o.value=id;field.append(o);});field.required=true;}
+ for(const [label,field] of [[teams.length?'Equipo que se mueve':'Primera posición',from],[teams.length?'Intercambiar con el equipo':'Intercambiar con',to],['Motivo visible para todos',reason]]){const l=el('label',label);l.append(field);form.append(l);}reason.required=true;reason.minLength=5;reason.maxLength=250;
  const submit=el('button','Registrar intercambio','format-choice');submit.type='submit';form.append(submit);form.addEventListener('submit',e=>{e.preventDefault();if(from.value===to.value){message.textContent='Elegí dos personas distintas.';return;}if(!confirm('Este cambio quedará visible y detendrá el inicio hasta que los afectados acepten. ¿Continuar?'))return;void act('SWAP',{fromProfileId:from.value,toProfileId:to.value,reason:reason.value,drawRevision:s.revision});});details.append(summary,form);root.append(details);
  }
  // Participants without pending approvals have no post-draw actions; omit the empty card.
@@ -35,7 +37,7 @@ export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
 export function drawAudit(t){
  if(!usesCompetition(t))return null;const s=competitionState(t);if(!s.originalDraw)return null;
  const root=el('details','','tournament-panel draw-audit');root.append(el('summary','Sorteo original y cambios de posiciones'));
- const names=Object.fromEntries(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));
+ const names=Object.fromEntries(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{};for(const team of teams)names[team.id]=team.name;
  const original=JSON.parse(s.originalDraw),list=el('ol');original.order.forEach(p=>list.append(el('li',p.name)));root.append(el('h3','Orden original del sorteo'),list);
  // Los encuentros originales muestran contra quién había tocado jugar.
  for(const round of original.rounds){for(const m of round.matches){const a=m.left?.playerId,b=m.right?.playerId;if(a || b)root.append(el('p',round.name+': '+(names[a] || 'Pase libre')+' vs '+(names[b] || 'Pase libre')));}}

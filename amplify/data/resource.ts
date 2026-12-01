@@ -113,7 +113,7 @@ const schema = a.schema({
     // Estados alineados con participantes, jueces y tesorero. Ausente en torneos anteriores.
     rosterStatuses: a.string().required().array(),
     membershipRevision: a.integer(),
-    draw: a.string(),competitionVersion:a.integer(),competitionState:a.string(),
+    draw: a.string(),teams:a.string(),competitionVersion:a.integer(),competitionState:a.string(),
     termsVersion:a.integer(), conflicts:a.string(), clubRewards:a.boolean(), resultReason:a.string(), resultKind:a.string(),
     prizeHolder:a.string(), prizeFunder:a.string(), prizeFundingStatus:a.string(), prizeType:a.string(),
     // Premio provisional, editable sólo a través de la función que comprueba al juez.
@@ -164,7 +164,7 @@ const schema = a.schema({
     description: a.string(), conflicts:a.string(),
     overview:a.string(),coverPath:a.string(),prizeImagePath:a.string(),participantLimit:a.integer(),prizeExpected:a.boolean(),
     prizeType:a.string(),prizeTitle:a.string(),prizeDescription:a.string(),prizeHolder:a.string(),prizeFunder:a.string(),
-    participantIds: a.string().required().array().required(),
+    participantIds: a.string().required().array().required(), teams:a.string(),
     judgeIds: a.string().required().array().required(),
     treasurerId: a.string(),
   }).returns(a.ref('TournamentPayment'))

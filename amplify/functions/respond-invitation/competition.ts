@@ -33,16 +33,19 @@ export function changeCompetition(t:any,sub:string,owned:string[],a:any,now=Date
   resultDraw=draw(t);s.originalDraw=resultDraw;s.revision=(s.revision || 0)+1;s.drawnAt=at;s.affected=[];s.approvals=[];
  }else if(a.action==='SWAP'){
   if(sub!==t.createdBySub)throw new Error('Sólo el organizador puede cambiar posiciones.');
-  if(!resultDraw || !t.participantIds.includes(a.fromProfileId) || !t.participantIds.includes(a.toProfileId) || a.fromProfileId===a.toProfileId)throw new Error('Elegí dos participantes distintos de la llave.');
+  let teams:any[]=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
+  const competitors=teams.length?teams.map(team=>({id:team.id,memberIds:team.memberIds})):t.participantIds.map((id:string)=>({id,memberIds:[id]}));
+  if(!resultDraw || !competitors.some(item=>item.id===a.fromProfileId) || !competitors.some(item=>item.id===a.toProfileId) || a.fromProfileId===a.toProfileId)throw new Error('Elegí dos equipos distintos de la llave.');
   if(a.drawRevision!==s.revision)throw new Error('La llave cambió. Actualizá antes de mover posiciones.');
   const reason=String(a.reason || '').trim();if(reason.length<5 || reason.length>250)throw new Error('Añadí un motivo de 5 a 250 caracteres.');
   if(s.changes.length>=40)throw new Error('Se alcanzó el límite de cambios de la llave.');
   const before=JSON.parse(resultDraw),order=before.order.map((p:any)=>({...p})),x=order.findIndex((p:any)=>p.id===a.fromProfileId),y=order.findIndex((p:any)=>p.id===a.toProfileId);
   [order[x],order[y]]=[order[y],order[x]];
   const next=draw(t,order),oldPairs=opponents(resultDraw),newPairs=opponents(next);
-  const affected=t.participantIds.filter((id:string)=>JSON.stringify(oldPairs[id])!==JSON.stringify(newPairs[id]));
+  const affectedCompetitors=competitors.filter(item=>JSON.stringify(oldPairs[item.id])!==JSON.stringify(newPairs[item.id])).map(item=>item.id);
+  const affected=competitors.filter(item=>affectedCompetitors.includes(item.id)).flatMap(item=>item.memberIds);
   // También requieren aceptación quienes se movieron, aunque todos-contra-todos conserve rivales.
-  affected.push(a.fromProfileId,a.toProfileId);s.affected=[...new Set([...s.affected,...affected])];s.approvals=[];
+  affected.push(...(competitors.find(item=>item.id===a.fromProfileId)?.memberIds || []),...(competitors.find(item=>item.id===a.toProfileId)?.memberIds || []));s.affected=[...new Set([...s.affected,...affected])];s.approvals=[];
   s.revision++;s.startAt=null;s.changes.push({at,bySub:sub,reason,from:a.fromProfileId,to:a.toProfileId,revision:s.revision,before:oldPairs,after:newPairs});resultDraw=next;
  }else if(a.action==='ACCEPT_DRAW'){
   if(owned.length!==1 || !resultDraw || a.drawRevision!==s.revision)throw new Error('La llave cambió o no podés aceptar por otro jugador.');

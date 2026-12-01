@@ -13,6 +13,7 @@ type Arguments = {
   tournamentId: string; name: string; activity: string; format: string;
   description?: string | null; conflicts?:string; participantIds: string[]; judgeIds: string[];
   overview?:string;coverPath?:string;prizeImagePath?:string;participantLimit?:number;prizeExpected?:boolean;
+  teams?:string;
   prizeType?:string;prizeTitle?:string;prizeDescription?:string;prizeHolder?:string;prizeFunder?:string;
   treasurerId?: string | null;
   arbitrationMode: string; startsAt: string; timeZone: string; acceptOrganizerDecision?: boolean;
@@ -60,6 +61,21 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
     return value;
   };
   const participantIds = ids(args.participantIds, 2, 64, 'Participantes');
+  let teams: {id:string;name:string;memberIds:string[]}[]=[];
+  if(args.teams){
+    let parsed:any;try{parsed=JSON.parse(args.teams);}catch{throw new Error('La distribución de equipos no es válida.');}
+    if(!Array.isArray(parsed) || parsed.length<2 || parsed.length>32)throw new Error('El torneo necesita entre 2 y 32 equipos.');
+    teams=parsed.map((team:any,index:number)=>{
+      const name=typeof team?.name==='string'?team.name.trim():'';
+      const memberIds=team?.memberIds;
+      if(name.length<2 || name.length>40 || !Array.isArray(memberIds) || memberIds.length<2 || memberIds.length>32 || memberIds.some((id:any)=>typeof id!=='string'))throw new Error('Revisá los nombres y la cantidad de integrantes de cada equipo.');
+      return {id:memberIds[0],name,memberIds};
+    });
+    const teamMembers=teams.flatMap(team=>team.memberIds);
+    if(new Set(teamMembers).size!==teamMembers.length || teamMembers.length!==participantIds.length || participantIds.some(id=>!teamMembers.includes(id)))throw new Error('Cada participante debe pertenecer a un solo equipo.');
+    if(new Set(teams.map(team=>team.memberIds.length)).size!==1)throw new Error('Todos los equipos deben tener la misma cantidad de integrantes.');
+  }
+  const competitionCount=teams.length || participantIds.length;
   const participantLimit=args.participantLimit ?? participantIds.length;
   if(!Number.isInteger(participantLimit) || participantLimit<2 || participantLimit>64 || participantLimit!==participantIds.length)throw new Error('Completá todas las invitaciones del cupo elegido.');
   if(args.prizeExpected!==undefined && typeof args.prizeExpected!=='boolean')throw new Error('Indicá si se prevé un premio.');
@@ -72,7 +88,8 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   if(prizeTitle && (!prizeHolder))throw new Error('Indicá quién entrega el premio.');
   if(!prizeTitle && (prizeDescription || prizeHolder || prizeFunder))throw new Error('Agregá el nombre o importe del premio.');
 
-  if (args.format === 'DUEL' && participantIds.length !== 2) throw new Error('El Duelo 1v1 requiere exactamente dos participantes.');
+  if (args.format === 'DUEL' && competitionCount !== 2) throw new Error(teams.length?'El enfrentamiento por equipos requiere exactamente dos equipos.':'El Duelo 1v1 requiere exactamente dos participantes.');
+  if (args.format === 'DOUBLE_ELIMINATION' && competitionCount < 3) throw new Error('La doble eliminación necesita al menos 3 competidores.');
   const judgeIds = ids(args.judgeIds, noJudge ? 0 : 1, 16, 'Jueces');
   if (noJudge && judgeIds.length) throw new Error('Un torneo sin juez no puede tener jueces seleccionados.');
   if(args.treasurerId)throw new Error('El juez también coordina el dinero. Actualizá el formulario para crear el torneo.');
@@ -98,7 +115,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const coverPath=await validateCover(args.coverPath,sub,args.tournamentId);
   const now = new Date().toISOString();
   const item = {
-    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null}),entryFeeCents:pricing.participantAmountCents,entryPaymentStatuses:participantIds.map(()=> 'PENDING'), termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,
+    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null}),entryFeeCents:pricing.participantAmountCents,entryPaymentStatuses:participantIds.map(()=> 'PENDING'), termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
     overview,coverPath,prizeImagePath,participantLimit,prizeExpected:args.prizeExpected ?? false,
     prizeType,prizeTitle,prizeDescription,prizeHolder,prizeFunder,prizeFundingStatus:prizeTitle?'CONFIRMED':'PENDING',prizeRevision:0,
     participantIds, participantNames: participantIds.map(id => names.get(id)),
@@ -117,7 +134,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
       role: index < participantIds.length ? 'PARTICIPANT' : index < participantIds.length + judgeIds.length ? 'JUDGE' : 'TREASURER',
       status:'PENDING',entryFeeCents:index<participantIds.length?pricing.participantAmountCents:0,
       arbitrationMode: args.arbitrationMode, startsAt: args.startsAt, timeZone: args.timeZone,
-      rulesSnapshot: description+(args.prizeExpected?'\nPremio: '+(prizeTitle || 'Por definir')+(prizeDescription?' · '+prizeDescription:'')+' · Tipo: '+prizeType+' · Entrega: '+(prizeHolder || 'Sin declarar')+' · Financia: '+(prizeFunder || 'Sin declarar'):''), consentVersion: noJudge ? 'NO_JUDGE_V1' : null,
+      rulesSnapshot: description+(teams.length?'\nEquipo asignado: '+teams.find(team=>team.memberIds.includes(profile.id))?.name:'' )+(args.prizeExpected?'\nPremio: '+(prizeTitle || 'Por definir')+(prizeDescription?' · '+prizeDescription:'')+' · Tipo: '+prizeType+' · Entrega: '+(prizeHolder || 'Sin declarar')+' · Financia: '+(prizeFunder || 'Sin declarar'):''), consentVersion: noJudge ? 'NO_JUDGE_V1' : null,
       consentAcceptedAt:null,
       invitedBySub: sub, createdAt: now, updatedAt: now, __typename: 'TournamentInvitation',
     }));

@@ -21,6 +21,10 @@ export const ranks = [
   {name:'Élite',division:'II',categoryIndex:3,minimum:10000},
   {name:'Élite',division:'I',categoryIndex:3,minimum:15000},
 ];
+const isEventWinner=(t:any,profileId:string)=>{
+ if(t.winnerProfileId===profileId)return true;
+ try{return JSON.parse(t.teams || '[]').some((team:any)=>team.id===t.winnerProfileId && team.memberIds?.includes(profileId));}catch{return false;}
+};
 
 /** Puntaje y rango derivados usando exactamente las reglas de las ligas. */
 export function scoreLeagueEvents(profileId:string,events:any[]){
@@ -41,7 +45,7 @@ export function scoreLeagueEvents(profileId:string,events:any[]){
   const group=day+':'+rivals.join(',');
   if(seen.has(t.id) || groups.has(group) || (days.get(day) || 0)>=3)continue;
   seen.add(t.id);groups.add(group);days.set(day,(days.get(day) || 0)+1);
-  pp+=25+(t.winnerProfileId===profileId?10:0);credited.push(t);
+  pp+=25+(isEventWinner(t,profileId)?10:0);credited.push(t);
  }
  const index=ranks.reduce((result,rank,i)=>pp>=rank.minimum?i:result,-1);
  return {pp,index,rank:index>=0?ranks[index]:null,credited};
@@ -58,7 +62,7 @@ export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,
   const page=await db.send(new ScanCommand({TableName:process.env.TOURNAMENT_TABLE_NAME!,
    FilterExpression:'(contains(participantIds,:id) OR contains(judgeIds,:id)) AND attribute_not_exists(deletedAt)',
    ExpressionAttributeValues:{':id':profileId},ExclusiveStartKey:key,
-   ProjectionExpression:'id,#name,activity,#status,participantIds,judgeIds,rosterStatuses,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId,createdAt,startsAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,coverPath,createdBySub',
+   ProjectionExpression:'id,#name,activity,#status,participantIds,teams,judgeIds,rosterStatuses,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId,createdAt,startsAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,coverPath,createdBySub',
    ExpressionAttributeNames:{'#name':'name','#status':'status'}}));
   events.push(...(page.Items || []));key=page.LastEvaluatedKey;
  }while(key);
@@ -71,7 +75,7 @@ export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,
  const next=ranks[index+1];
  const achievements:{title:string;date:string;kind:string}[]=[];
  if(credited.length)achievements.push({title:'Primera participación',date:credited[0].decidedAt,kind:'participation'});
- const win=credited.find(t=>t.winnerProfileId===profileId);
+ const win=credited.find(t=>isEventWinner(t,profileId));
  if(win)achievements.push({title:'Primera victoria',date:win.decidedAt,kind:'victory'});
  for(const count of [5,10,25,50,100])if(credited.length>=count)achievements.push({title:count+' torneos completados',date:credited[count-1].decidedAt,kind:'milestone'});
  if(accountSub){const chests:any[]=[];let chestKey;do{const page=await db.send(new QueryCommand({TableName:process.env.SOCIAL_TABLE_NAME!,KeyConditionExpression:'pk=:pk AND begins_with(sk,:prefix)',ExpressionAttributeValues:{':pk':'USER#'+accountSub,':prefix':'CHEST#'},ExclusiveStartKey:chestKey,ConsistentRead:true}));chests.push(...(page.Items || []));chestKey=page.LastEvaluatedKey;}while(chestKey);const opened=chests.filter(row=>row.isTest===false && row.status==='OPENED').sort((a,b)=>String(a.openedAt).localeCompare(String(b.openedAt)));if(opened.length>=100)achievements.push({title:'100 cofres abiertos',date:opened[99].openedAt,kind:'milestone'});}

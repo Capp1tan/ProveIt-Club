@@ -22,7 +22,9 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   if(!['NORMAL','DISPUTED','SANCTION'].includes(resultKind) || typeof resultReason!=='string' || resultReason.length>500 || (resultKind!=='NORMAL' && resultReason.trim().length<10))throw new Error('Los resultados discutidos y las sanciones necesitan un motivo de 10 a 500 caracteres.');
   if(!Number.isFinite(competitionStart(t)) || Date.now()<competitionStart(t) || (usesCompetition(t) && (!attendanceReady(t) || pendingDrawApprovals(t).length>0))) throw new Error('Todavía no llegó el horario de inicio.');
   if(!allEntriesPaid(t))throw new Error('Hay pagos de inscripción pendientes de revisión.');
-  if(!t.participantIds.includes(winnerProfileId)) throw new Error('Elegí uno de los participantes del duelo.');
+  let teams:any[]=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
+  const competitorIds=teams.length?teams.map(team=>team.id):t.participantIds;
+  if(!competitorIds.includes(winnerProfileId)) throw new Error('Elegí uno de los participantes del duelo.');
   let decidedByLabel='Organizador';
   if(t.arbitrationMode==='ORGANIZER') {
     if(t.createdBySub!==sub) throw new Error('En este torneo sólo el organizador puede decidir el resultado.');
@@ -57,7 +59,8 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
       thirdPlaceProfileId=undefined;
     }
   }else if(matchId)throw new Error('Este formato no admite resultados por encuentro.');
-  const podium=validatePodium(t.participantIds,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId);
+  if(teams.length && !runnerUpProfileId && teams.length===2)runnerUpProfileId=teams.find(team=>team.id!==winnerProfileId)?.id;
+  const podium=validatePodium(competitorIds,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId);
   const sameResult=(row:any)=>row?.winnerProfileId===winnerProfileId && row.decidedBySub===sub && (row.runnerUpProfileId || null)===podium.runnerUp && (row.thirdPlaceProfileId || null)===podium.thirdPlace;
   // Reintentar la misma decisión es seguro; una distinta nunca pisa la anterior.
   if(t.winnerProfileId && !repairingPrematureCompletion) {
@@ -65,7 +68,7 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
     throw new Error('Este duelo ya tiene un resultado definitivo.');
   }
   if((t.status!=='READY' && !(repairingPrematureCompletion && t.status==='COMPLETED')) || !t.draw || !Array.isArray(t.rosterStatuses) || !t.rosterStatuses.every((state:string)=>state==='ACCEPTED')) throw new Error('Faltan confirmaciones o el sorteo del duelo.');
-  const winnerName=t.participantNames[t.participantIds.indexOf(winnerProfileId)];
+  const winnerName=teams.find(team=>team.id===winnerProfileId)?.name || t.participantNames[t.participantIds.indexOf(winnerProfileId)];
   const intermediate=nextDraw && t.format==='SINGLE_ELIMINATION'
     ? matchId!==JSON.parse(nextDraw).rounds.at(-1)?.matches.at(-1)?.id
     : nextDraw && matchId!=='gf' && matchId!=='gf-reset';

@@ -190,3 +190,5 @@ html[data-theme] body.proveit-theme #tournamentDraw .draw-match{background:trans
 .tournament-preview .draw-canvas{gap:clamp(14px,1.6vw,20px)}
 .tournament-preview .draw-round{flex:0 0 clamp(184px,16vw,205px);min-width:0}
 @media(max-width:700px){#tournamentDraw .draw-canvas,.tournament-preview .draw-canvas{gap:16px}#tournamentDraw .draw-round,.tournament-preview .draw-round{flex-basis:clamp(184px,48vw,205px)}}
+#tournamentDraw .participant-team-entry{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:24px 20px;align-content:center;gap:2px;cursor:inherit}
+#tournamentDraw .participant-team-members{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--site-muted);font-size:10px;line-height:1.4}
