@@ -16,6 +16,7 @@ import { deleteTournament } from '../../maintenance-api.js';
 import { formats, formatImage } from '../../tournament-formats.js';
 import { scheduleLabel } from '../../tournament-schedule.js';
 import { usesCompetition } from '../../../shared/competition.ts';
+import { resolveBracket } from '../../../shared/tournament-bracket.ts';
 import { allEntriesPaid, roomIsClosed, tournamentIsLive, validatePodium } from '../../../shared/tournament-room.ts';
 import './TournamentPage.css';
 import '../../../site-theme.css';
@@ -47,11 +48,39 @@ function resultPanel(t, profiles, user, onSaved) {
   if (!canDecide || !t.draw || !allEntriesPaid(t) || !tournamentIsLive(t)) return null;
   const details = node('details', '', 'tournament-panel tournament-decision'), summary = node('summary', 'Registrar decisión'); details.append(summary);
   const form = node('form', '', 'duel-result-form'), winner = document.createElement('select'), kind = document.createElement('select'), reason = document.createElement('textarea'); winner.required = true;
+  const matchByMatch = ['SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION'].includes(t.format);
+  if (matchByMatch) { details.open = true; summary.textContent = 'Registrar avance de la llave'; }
+  let bracket = null, available = null, finalMatchId = null, match = null;
+  if (matchByMatch) {
+    try { bracket = JSON.parse(t.draw); } catch {}
+    if (!bracket?.rounds?.length) return null;
+    available = [...resolveBracket(bracket)].filter(([, state]) => state.playable);
+    if (!available.length) return null;
+    finalMatchId = t.format === 'SINGLE_ELIMINATION'
+      ? bracket.rounds.at(-1)?.matches.at(-1)?.id
+      : bracket.rounds.flatMap((round) => round.matches).find((item) => item.id === 'gf-reset')?.id || bracket.rounds.flatMap((round) => round.matches).find((item) => item.id === 'gf')?.id;
+    match = document.createElement('select');
+    for (const [id, state] of available) {
+      const option = node('option', `${state.round} · ${t.participantNames[t.participantIds.indexOf(state.left)]} vs. ${t.participantNames[t.participantIds.indexOf(state.right)]}`);
+      option.value = id; match.append(option);
+    }
+    match.value = available[0][0]; match.required = true;
+    const matchLabel = node('label', 'Encuentro pendiente'); matchLabel.append(match); form.append(matchLabel);
+  }
   const placeholder = node('option', 'Elegí al ganador'); placeholder.value = ''; winner.append(placeholder);
-  t.participantIds.forEach((id, i) => { const option = node('option', t.participantNames[i]); option.value = id; winner.append(option); });
+  function updateWinnerChoices() {
+    const keep = winner.value;
+    winner.replaceChildren(placeholder.cloneNode(true));
+    const state = matchByMatch ? available.find(([id]) => id === match.value)?.[1] : null;
+    const ids = matchByMatch ? [state?.left, state?.right].filter(Boolean) : t.participantIds;
+    ids.forEach((id) => { const option = node('option', t.participantNames[t.participantIds.indexOf(id)]); option.value = id; winner.append(option); });
+    if (ids.includes(keep)) winner.value = keep;
+  }
+  updateWinnerChoices();
+  match?.addEventListener('change', updateWinnerChoices);
   const winnerLabel = node('label', 'Quién ganó'); winnerLabel.append(winner); form.append(winnerLabel);
   const second = document.createElement('select'), third = document.createElement('select');
-  if (t.participantIds.length > 2) for (const [select, label] of [[second, 'Segundo puesto (opcional)'], [third, 'Tercer puesto (opcional)']]) {
+  if (!matchByMatch && t.participantIds.length > 2) for (const [select, label] of [[second, 'Segundo puesto (opcional)'], [third, 'Tercer puesto (opcional)']]) {
     const none = node('option', 'Sin definir'); none.value = ''; select.append(none);
     t.participantIds.forEach((id, i) => { const option = node('option', t.participantNames[i]); option.value = id; select.append(option); });
     const field = node('label', label); field.append(select); form.append(field);
@@ -60,15 +89,27 @@ function resultPanel(t, profiles, user, onSaved) {
   for (const [value, label] of [['NORMAL', 'Resultado normal'], ['DISPUTED', 'Resultado discutido'], ['SANCTION', 'Sanción']]) { const option = node('option', label); option.value = value; kind.append(option); }
   decisionKind.append(kind); const reasonLabel = node('label', 'Motivo breve si hubo discusión o sanción'); reason.maxLength = 500; reason.rows = 3; reasonLabel.append(reason); form.append(decisionKind, reasonLabel);
   kind.addEventListener('change', () => { reason.required = kind.value !== 'NORMAL'; reason.minLength = reason.required ? 10 : 0; });
-  const message = node('p', '', 'field-help'); message.setAttribute('role', 'status'); const save = node('button', 'Confirmar resultado', 'primary-button'); save.type = 'submit'; form.append(node('p', 'La decisión será definitiva y quedará registrada. Confirmala con los participantes antes de continuar.', 'field-help'), save, message);
+  const message = node('p', '', 'field-help'); message.setAttribute('role', 'status'); const save = node('button', matchByMatch ? 'Guardar ganador y avanzar' : 'Confirmar resultado', 'primary-button'); save.type = 'submit'; form.append(node('p', matchByMatch ? 'Elegí el encuentro pendiente y quién avanza. Los pases libres ya avanzan automáticamente.' : 'La decisión será definitiva y quedará registrada. Confirmala con los participantes antes de continuar.', 'field-help'), save, message);
   form.addEventListener('submit', async (event) => {
-    event.preventDefault(); if (!winner.value || save.disabled) return;
+    event.preventDefault(); if (!winner.value || save.disabled || (matchByMatch && !match.value)) return;
     try { validatePodium(t.participantIds, winner.value, second.value || null, third.value || null); }
     catch (cause) { message.textContent = cause.message; return; }
     const name = t.participantNames[t.participantIds.indexOf(winner.value)];
-    if (!window.confirm(`¿Confirmar a ${name} como ganador? Esta decisión quedará registrada y no se podrá cambiar desde el sitio.`)) return;
+    const finalMatch = matchByMatch && match.value === finalMatchId;
+    const confirmation = matchByMatch
+      ? `¿Confirmar a ${name} como ganador de este encuentro?${finalMatch ? ' Esto finalizará el torneo.' : ' Avanzará a la siguiente ronda.'} La decisión no se podrá cambiar desde el sitio.`
+      : `¿Confirmar a ${name} como ganador? Esta decisión quedará registrada y no se podrá cambiar desde el sitio.`;
+    if (!window.confirm(confirmation)) return;
     save.disabled = true; message.textContent = 'Guardando resultado…';
-    try { const saved = await recordClubDuelResult(t.id, winner.value, reason.value, kind.value, second.value || null, third.value || null); if (!saved?.winnerProfileId) throw new Error('AWS no confirmó el resultado. Actualizá para revisar el estado.'); onSaved(); }
+    try {
+      const saved = await recordClubDuelResult(t.id, winner.value, reason.value, kind.value, second.value || null, third.value || null, match?.value || null);
+      if (matchByMatch) {
+        const savedDraw = JSON.parse(saved?.draw || '{}');
+        const accepted = finalMatch ? saved?.winnerProfileId === winner.value : savedDraw.results?.[match.value]?.winnerId === winner.value;
+        if (!accepted) throw new Error('El servidor no confirmó el avance. Actualizá para revisar el estado.');
+      } else if (!saved?.winnerProfileId) throw new Error('AWS no confirmó el resultado. Actualizá para revisar el estado.');
+      onSaved();
+    }
     catch (cause) { message.textContent = cause.message || 'No pudimos guardar el resultado.'; save.disabled = false; }
   });
   details.append(form); return details;

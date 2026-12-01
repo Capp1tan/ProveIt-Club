@@ -27,7 +27,9 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   }
   const now=new Date().toISOString();
   let nextDraw:string|undefined;
-  if(t.format==='DOUBLE_ELIMINATION' && (!t.winnerProfileId || matchId)){
+  const matchBasedFormat=t.format==='DOUBLE_ELIMINATION' || t.format==='SINGLE_ELIMINATION';
+  if(t.format==='SINGLE_ELIMINATION' && !matchId)throw new Error('Elegí un encuentro pendiente de la llave.');
+  if(matchBasedFormat && (!t.winnerProfileId || matchId)){
     const draw=JSON.parse(t.draw || '{}');
     const previous=matchId && Object.hasOwn(draw.results || {},matchId)?draw.results[matchId]:null;
     if(previous){
@@ -39,7 +41,10 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
     if(!match?.playable || (winnerProfileId!==match.left && winnerProfileId!==match.right))throw new Error('Elegí un jugador de un encuentro disponible.');
     draw.results={...draw.results,[matchId]:{winnerId:winnerProfileId,kind:resultKind,reason:resultReason.trim(),decidedBySub:sub,decidedAt:now}};
     nextDraw=JSON.stringify(draw);
-    if(matchId==='gf'){
+    const finalMatchId=t.format==='SINGLE_ELIMINATION'
+      ? draw.rounds.at(-1)?.matches.at(-1)?.id
+      : draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf-reset')?.id || draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf')?.id;
+    if(matchId===finalMatchId){
       runnerUpProfileId=(winnerProfileId===match.left?match.right:match.left) ?? undefined;
       thirdPlaceProfileId=undefined;
     }
@@ -53,7 +58,9 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   }
   if(t.status!=='READY' || !t.draw || !Array.isArray(t.rosterStatuses) || !t.rosterStatuses.every((state:string)=>state==='ACCEPTED')) throw new Error('Faltan confirmaciones o el sorteo del duelo.');
   const winnerName=t.participantNames[t.participantIds.indexOf(winnerProfileId)];
-  const intermediate=nextDraw && matchId!=='gf';
+  const intermediate=nextDraw && t.format==='SINGLE_ELIMINATION'
+    ? matchId!==JSON.parse(nextDraw).rounds.at(-1)?.matches.at(-1)?.id
+    : nextDraw && matchId!=='gf' && matchId!=='gf-reset';
   const drawGuard=nextDraw?' AND #draw = :oldDraw':'';
   const drawNames=nextDraw?{'#draw':'draw'}:{};
   const drawValues=nextDraw?{':draw':nextDraw,':oldDraw':t.draw}:{};
