@@ -1,12 +1,16 @@
 import {resolveBracket} from '../shared/tournament-bracket.ts';
 import {connectBracket} from './bracket-lines.js';
 const element=(tag,text='',className='')=>{const node=document.createElement(tag);node.textContent=text;node.className=className;return node;};
-export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,roundLimit}={}) {
+export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,roundLimit,onChooseWinner,animateMatchIds=new Set()}={}) {
   const section=element('section','','tournament-panel'+(preview?' tournament-preview':'')); if(!preview)section.id='tournamentDraw';
   const header=element('header','','bracket-reveal-header');
   const status=element('h2',preview?'Vista previa de la llave':winnerId?'Torneo finalizado':'Cruces sorteados','bracket-reveal-status');
   status.setAttribute('aria-live','polite');
   header.append(status);
+  if(onChooseWinner){
+    const hint=element('p','Como organizador, tocá la tarjeta de quien avanza. Su rival quedará marcado como eliminado.','bracket-organizer-hint');
+    header.append(hint);
+  }
   section.append(header);
   const players=new Map(draw.order.map(player=>[player.id,player]));
   const board=element('div','','draw-board');
@@ -14,7 +18,7 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
   board.setAttribute('role','region');board.setAttribute('aria-label',preview?'Vista previa desplazable de la llave':'Llave del torneo. Los nombres abren una vista previa de perfil.');board.tabIndex=0;
   const canvas=element('div','','draw-canvas'+(draw.format==='DUEL'?' draw-canvas-duel':draw.format==='FREE_FOR_ALL'?' draw-canvas-ffa':''));board.append(canvas);
   const links=[];
-  const resolved=draw.format==='DOUBLE_ELIMINATION'?resolveBracket(draw):new Map();
+  const resolved=['SINGLE_ELIMINATION','DOUBLE_ELIMINATION'].includes(draw.format)?resolveBracket(draw):new Map();
   const slotNode=(slot,matchId,index)=>{
     const row=element('div','','draw-player');
     row.dataset.slot=String(index);
@@ -30,7 +34,13 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
       row.dataset.playerId=player.id;
       row.append(playerButton?.(player.id,player.name) || element('span',player.name));
       if(selfPlayer?.(player.id)){row.classList.add('draw-self-slot');row.append(element('small','Vos','draw-self'));}
-      if((draw.format==='DOUBLE_ELIMINATION'?draw.results?.[matchId]?.winnerId:winnerId)===player.id) { row.dataset.winner='true'; row.append(element('strong','Ganador','winner-tag')); }
+      const matchWinner=draw.results?.[matchId]?.winnerId;
+      if(matchWinner){
+        const advanced=matchWinner===player.id;
+        row.dataset.winner=String(advanced);row.dataset.loser=String(!advanced);
+        row.append(element('small',advanced?'Avanza':'Eliminado','bracket-result-status'));
+        if(animateMatchIds.has(matchId))row.classList.add('draw-result-animating',advanced?'is-advancing':'is-eliminated');
+      }else if(winnerId===player.id){row.dataset.winner='true';row.append(element('strong','Ganador','winner-tag'));}
     }
     else {row.append(element('span',(slot.outcome==='loser'?'Perdedor de ':'Ganador de ')+slot.source,'draw-placeholder'));}
     return row;
@@ -46,6 +56,20 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
       if(draw.format==='DUEL')card.append(slotNode(match.left,match.id,0),element('span','VS','draw-versus'),slotNode(match.right,match.id,1));
       else if(match.entrants) match.entrants.forEach((player,index)=>card.append(slotNode(player,match.id,index)));
       else card.append(slotNode(match.left,match.id,0),element('span','VS','draw-versus'),slotNode(match.right,match.id,1));
+      const liveMatch=resolved.get(match.id);
+      if(onChooseWinner && liveMatch?.playable && !draw.results?.[match.id]){
+        card.classList.add('draw-match-interactive');
+        for(const row of card.querySelectorAll('.draw-player[data-player-id]')){
+          row.classList.add('draw-player-selectable');
+          const playerId=row.dataset.playerId,player=players.get(playerId);
+          row.setAttribute('role','button');row.tabIndex=0;
+          row.setAttribute('aria-label',`Elegir a ${player?.name || 'este jugador'} para avanzar en ${round.name}`);
+          row.querySelector('.participant-trigger')?.setAttribute('tabindex','-1');
+          const choose=(event)=>{event.preventDefault();event.stopPropagation();onChooseWinner(match.id,playerId);};
+          row.addEventListener('click',choose);
+          row.addEventListener('keydown',(event)=>{if(event.key==='Enter'||event.key===' '){choose(event);}});
+        }
+      }
       matches.append(card);
     });canvas.append(column);
   });

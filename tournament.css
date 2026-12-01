@@ -70,9 +70,21 @@ html[data-theme] body.proveit-theme #tournamentDraw .draw-match{background:trans
 #tournamentDraw .draw-round{flex:0 0 clamp(220px,35vw,315px)}
 #tournamentDraw .draw-round h3{font-size:14px}
 #tournamentDraw .round-matches{gap:28px}
-#tournamentDraw .draw-player{min-height:40px;border:1px solid var(--site-line);border-radius:8px;background:var(--site-raised);padding:0 10px;flex-wrap:nowrap;color:var(--site-text);transition:background-color 300ms,border-color 300ms}
+#tournamentDraw .draw-player{position:relative;min-height:40px;border:1px solid var(--site-line);border-radius:8px;background:var(--site-raised);padding:0 10px;flex-wrap:nowrap;color:var(--site-text);transition:background-color 300ms,border-color 300ms}
 #tournamentDraw .draw-player[data-winner=true]{background:var(--site-tint);border-color:var(--site-accent)}
 #tournamentDraw .draw-player[data-winner=true] :is(.winner-tag,.participant-trigger){color:var(--site-text)}
+#tournamentDraw .draw-player[data-loser=true]{background:color-mix(in srgb,var(--site-raised) 72%,#7a8190 28%);border-color:color-mix(in srgb,var(--site-line) 55%,#89909e);color:var(--site-muted);filter:grayscale(.62);opacity:.68}
+#tournamentDraw .draw-player[data-loser=true] .participant-trigger{color:var(--site-muted)}
+#tournamentDraw .draw-player-selectable{cursor:pointer;transition:background-color 180ms ease,border-color 180ms ease,transform 180ms ease,box-shadow 180ms ease}
+#tournamentDraw .draw-player-selectable:hover{transform:translateY(-1px);background:var(--site-tint);border-color:var(--site-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--site-accent) 20%,transparent)}
+#tournamentDraw .draw-player-selectable:focus-visible{outline:2px solid var(--site-accent);outline-offset:3px}
+#tournamentDraw .draw-result-status{position:absolute;right:9px;bottom:6px;z-index:2;padding:3px 7px;border:1px solid color-mix(in srgb,var(--site-accent) 45%,transparent);border-radius:999px;background:var(--site-panel);color:var(--site-accent);font-size:9px;font-weight:700;line-height:1.2}
+#tournamentDraw .draw-player[data-loser=true] .draw-result-status{border-color:var(--site-line);color:var(--site-muted)}
+#tournamentDraw .bracket-organizer-hint{flex:1 1 100%;margin:0;color:var(--site-muted);font-size:12px;line-height:1.5}
+#tournamentDraw .draw-result-animating.is-advancing{animation:bracket-advance-in 480ms cubic-bezier(.2,.75,.25,1) both}
+#tournamentDraw .draw-result-animating.is-eliminated{animation:bracket-eliminate-in 480ms ease-out both}
+@keyframes bracket-advance-in{0%{transform:translateX(5px) scale(.985);box-shadow:0 0 22px color-mix(in srgb,var(--site-accent) 42%,transparent)}100%{transform:none;box-shadow:none}}
+@keyframes bracket-eliminate-in{0%{transform:scale(1);opacity:1;filter:grayscale(0)}100%{transform:scale(.99);opacity:.68;filter:grayscale(.62)}}
 #tournamentDraw .participant-trigger{min-width:0;flex:1;padding:4px 0}
 #tournamentDraw .participant-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tournamentDraw .bracket-connections path{stroke:var(--site-muted)}
@@ -91,7 +103,7 @@ html[data-theme] body.proveit-theme #tournamentDraw .draw-match{background:trans
 #tournamentDraw .draw-winner-round .round-matches{padding-top:32px}
 #tournamentDraw .draw-winner-round .bracket-champion{margin:0;min-height:48px}
 #tournamentDraw .draw-winner-round .bracket-trophy{flex:none}
-@media(prefers-reduced-motion:reduce){#tournamentDraw .draw-player{transition:none}}
+@media(prefers-reduced-motion:reduce){#tournamentDraw .draw-player,#tournamentDraw .draw-player-selectable{transition:none;animation:none!important}}
 
 .participant-trigger .participant-name-line{display:inline-flex;align-items:center;gap:5px;min-width:0}
 .participant-trigger .participant-name-line>.participant-name{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -34,6 +34,11 @@ function playerLink(id, name, profiles) {
   link.append(avatar, nameLine, badges); return link;
 }
 
+function canDecideResult(t, profiles, user) {
+  const isJudge = t.judgeIds?.some((id, i) => owner(profiles.get(id)) === user?.userId && (!t.rosterStatuses || t.rosterStatuses[t.participantIds.length + i] === 'ACCEPTED'));
+  return t.arbitrationMode === 'ORGANIZER' ? user?.userId === t.createdBySub || user?.username === t.createdBySub : isJudge;
+}
+
 function resultPanel(t, profiles, user, onSaved) {
   const card = node('section', '', 'tournament-panel react-result-panel');
   if (t.winnerProfileId) {
@@ -43,9 +48,9 @@ function resultPanel(t, profiles, user, onSaved) {
     if (t.resultReason) card.append(node('p', `Motivo: ${t.resultReason}`));
     return card;
   }
-  const isJudge = t.judgeIds?.some((id, i) => owner(profiles.get(id)) === user?.userId && (!t.rosterStatuses || t.rosterStatuses[t.participantIds.length + i] === 'ACCEPTED'));
-  const canDecide = t.arbitrationMode === 'ORGANIZER' ? user?.userId === t.createdBySub || user?.username === t.createdBySub : isJudge;
+  const canDecide = canDecideResult(t, profiles, user);
   if (!canDecide || !t.draw || !allEntriesPaid(t) || !tournamentIsLive(t)) return null;
+  if (t.format === 'SINGLE_ELIMINATION') return null;
   const details = node('details', '', 'tournament-panel tournament-decision'), summary = node('summary', 'Registrar decisión'); details.append(summary);
   const form = node('form', '', 'duel-result-form'), winner = document.createElement('select'), kind = document.createElement('select'), reason = document.createElement('textarea'); winner.required = true;
   const matchByMatch = ['SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION'].includes(t.format);
@@ -167,7 +172,7 @@ export default function TournamentPage() {
     if (!host.current || authStatus !== 'signed-in') return undefined;
     document.body.classList.add('proveit-theme');
     let alive = true, refreshBusy = false, refreshAgain = false, stopped = false, subscription, retryTimer, pollTimer, clockTimer, claimDeadlineTimer, pendingInvites = [], connected = false;
-    let currentUser = null, currentTournament = null, profiles = new Map(), cleanupChat, chatNode = null, chatRoomId = '', boardCleanup, boardNode, lastVersion = '', previousWinner = '';
+    let currentUser = null, currentTournament = null, profiles = new Map(), cleanupChat, chatNode = null, chatRoomId = '', boardCleanup, boardNode, lastVersion = '', previousWinner = '', matchSaving = false;
     const container = host.current; container.replaceChildren();
     const peopleButton = (profileId, name) => playerLink(profileId, name, profiles);
     const previewService = { button: peopleButton, setProfiles() {}, dismiss() {}, lock() {} };
@@ -195,6 +200,14 @@ export default function TournamentPage() {
         const history = node('a', 'Ir a mi historial ↗', 'primary-button react-history-link'); history.href = '/perfil'; closed.append(history); container.append(closed); setPhase('closed'); return;
       }
       const winnerJustRecorded = Boolean(t.winnerProfileId && currentTournament?.id === t.id && !currentTournament.winnerProfileId);
+      const drawJustCreated = Boolean(t.draw && currentTournament?.id === t.id && !currentTournament.draw);
+      const animateMatchIds = new Set();
+      if (t.draw && currentTournament?.id === t.id && currentTournament.draw) {
+        try {
+          const before = JSON.parse(currentTournament.draw).results || {}, after = JSON.parse(t.draw).results || {};
+          for (const matchId of Object.keys(after)) if (!before[matchId]) animateMatchIds.add(matchId);
+        } catch {}
+      }
       currentTournament = t;
       const roomClosesAt = Number(t.roomClosesAt || (Number.isFinite(Date.parse(t.decidedAt)) ? Date.parse(t.decidedAt) + 5 * 60 * 1000 : NaN));
       if (t.status === 'COMPLETED' && Number.isFinite(roomClosesAt) && Date.now() < roomClosesAt) claimDeadlineTimer = setTimeout(() => void refresh(true), Math.max(50, roomClosesAt - Date.now() + 50));
@@ -218,11 +231,26 @@ export default function TournamentPage() {
         if (!savedDraw && controls) stage.append(controls);
         if (savedDraw) {
           let parsed; try { parsed = JSON.parse(t.draw); } catch {}
-          if (parsed) { const board = drawBoard(parsed, { winnerId: t.winnerProfileId, playerButton: peopleButton, selfPlayer: (profileId) => owner(profiles.get(profileId)) === currentUser?.userId }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
+          const interactiveDecision = Boolean(parsed && t.format === 'SINGLE_ELIMINATION' && !t.winnerProfileId && canDecideResult(t, profiles, currentUser) && allEntriesPaid(t) && tournamentIsLive(t));
+          const chooseWinner = interactiveDecision ? async (matchId, winnerProfileId) => {
+            if (matchSaving) return;
+            matchSaving = true;
+            try {
+              const saved = await recordClubDuelResult(t.id, winnerProfileId, '', 'NORMAL', null, null, matchId);
+              const savedDraw = JSON.parse(saved?.draw || '{}');
+              const finalMatchId = parsed.rounds.at(-1)?.matches.at(-1)?.id;
+              const confirmed = matchId === finalMatchId ? saved?.winnerProfileId === winnerProfileId : savedDraw.results?.[matchId]?.winnerId === winnerProfileId;
+              if (!confirmed) throw new Error('No pudimos confirmar el avance. Actualizá la sala e intentá de nuevo.');
+              setError('');
+              await refresh(true);
+            } catch (cause) { setError(cause?.message || 'No pudimos guardar el resultado.'); }
+            finally { matchSaving = false; }
+          } : undefined;
+          if (parsed) { const board = drawBoard(parsed, { winnerId: t.winnerProfileId, playerButton: peopleButton, selfPlayer: (profileId) => owner(profiles.get(profileId)) === currentUser?.userId, onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
           if (lobby.childElementCount) container.append(lobby);
           container.append(stage);
           if (boardNode && winnerJustRecorded) animateWinner(boardNode, t.winnerProfileId);
-          else if (boardNode && !previousWinner) void animateDraw(t, boardNode, currentUser?.userId);
+          else if (boardNode && drawJustCreated) void animateDraw(t, boardNode, currentUser?.userId);
           if (controls) container.append(controls);
           if (parsed && t.winnerProfileId) { /* winner animation is only played on the result transition above */ }
         } else {
