@@ -69,7 +69,7 @@ export const handler=async(event:{arguments?:Record<string,any>;identity?:{sub?:
   if(typeof a.targetId!=='string' || !/^[a-f0-9-]{36}$/i.test(a.targetId))throw new Error('Foto inválida.');
   const item=await db.send(new GetCommand({TableName:env('SOCIAL_TABLE_NAME'),Key:{pk:'COMMUNITY_GALLERY',sk:'PHOTO#'+a.targetId},ConsistentRead:true}));
   if(!item.Item || typeof item.Item.path!=='string' || !/^community-gallery\/[a-f0-9-]{36}\.webp$/i.test(item.Item.path))throw new Error('La foto ya no está en la galería.');
-  await db.send(new DeleteCommand({TableName:env('SOCIAL_TABLE_NAME'),Key:{pk:'COMMUNITY_GALLERY',sk:'PHOTO#'+a.targetId},ConditionExpression:'path=:path',ExpressionAttributeValues:{':path':item.Item.path}}));
+  await db.send(new DeleteCommand({TableName:env('SOCIAL_TABLE_NAME'),Key:{pk:'COMMUNITY_GALLERY',sk:'PHOTO#'+a.targetId},ConditionExpression:'#photoPath=:path',ExpressionAttributeNames:{'#photoPath':'path'},ExpressionAttributeValues:{':path':item.Item.path}}));
   await s3.send(new DeleteObjectCommand({Bucket:env('PROFILE_BUCKET_NAME'),Key:item.Item.path}));
   await audit(a.targetId,'Foto retirada del Salón de la fama');
   return JSON.stringify({deleted:true});
