@@ -15,7 +15,7 @@ import { mountChat } from '../../chat-ui.js';
 import { deleteTournament } from '../../maintenance-api.js';
 import { formats, formatImage } from '../../tournament-formats.js';
 import { scheduleLabel } from '../../tournament-schedule.js';
-import { usesCompetition } from '../../../shared/competition.ts';
+import { competitionStart, usesCompetition } from '../../../shared/competition.ts';
 import { resolveBracket } from '../../../shared/tournament-bracket.ts';
 import { allEntriesPaid, roomIsClosed, tournamentIsLive, validatePodium } from '../../../shared/tournament-room.ts';
 import './TournamentPage.css';
@@ -39,8 +39,17 @@ function canDecideResult(t, profiles, user) {
   return t.arbitrationMode === 'ORGANIZER' ? user?.userId === t.createdBySub || user?.username === t.createdBySub : isJudge;
 }
 
+function needsBracketResultRepair(t) {
+  if (t?.format !== 'SINGLE_ELIMINATION' || !t.winnerProfileId || !t.draw) return false;
+  try {
+    const draw = JSON.parse(t.draw), finalMatchId = draw.rounds?.at(-1)?.matches?.at(-1)?.id;
+    return Boolean(finalMatchId && !draw.results?.[finalMatchId]);
+  } catch { return false; }
+}
+
 function resultPanel(t, profiles, user, onSaved) {
   const card = node('section', '', 'tournament-panel react-result-panel');
+  if (needsBracketResultRepair(t)) return null;
   if (t.winnerProfileId) {
     card.append(node('h2', 'Resultado del torneo'), node('p', `🏆 ${t.winnerName || t.participantNames[t.participantIds.indexOf(t.winnerProfileId)] || 'Ganador'}`, 'duel-winner'));
     if (t.decidedAt) card.append(node('p', `Decisión registrada · ${scheduleLabel(t.decidedAt, t.timeZone)}`, 'field-help'));
@@ -199,6 +208,7 @@ export default function TournamentPage() {
         closed.append(node('h1', 'La sala está cerrada'), node('p', t.name || 'Torneo finalizado'), node('p', 'Pasaron los cinco minutos posteriores al resultado. La sala y el chat ya no están disponibles. Si reclamaste el cofre a tiempo, quedó guardado en el inventario de tu perfil.'));
         const history = node('a', 'Ir a mi historial ↗', 'primary-button react-history-link'); history.href = '/perfil'; closed.append(history); container.append(closed); setPhase('closed'); return;
       }
+      const pendingResultRepair = needsBracketResultRepair(t);
       const winnerJustRecorded = Boolean(t.winnerProfileId && currentTournament?.id === t.id && !currentTournament.winnerProfileId);
       const drawJustCreated = Boolean(t.draw && currentTournament?.id === t.id && !currentTournament.draw);
       const animateMatchIds = new Set();
@@ -219,7 +229,7 @@ export default function TournamentPage() {
       const ready = Boolean(t.rosterStatuses?.length && t.rosterStatuses.every((value) => value === 'ACCEPTED') && allEntriesPaid(t) && t.creationPaymentStatus !== 'REVERSED');
       const bracketFocus = ready && (savedDraw || usesCompetition(t));
       const hero = node('header', '', 'tournament-cover react-tournament-cover'), copy = node('div', '', 'tournament-cover-content');
-      copy.append(node('p', t.winnerProfileId ? 'TORNEO FINALIZADO' : savedDraw ? 'TODOS CONFIRMADOS · SORTEO GUARDADO' : 'SALA DE ESPERA', 'eyebrow'), node('h1', t.name), node('p', t.activity));
+      copy.append(node('p', pendingResultRepair ? 'RESULTADO INCOMPLETO · CONTINUÁ LA LLAVE' : t.winnerProfileId ? 'TORNEO FINALIZADO' : savedDraw ? 'TODOS CONFIRMADOS · SORTEO GUARDADO' : 'SALA DE ESPERA', 'eyebrow'), node('h1', t.name), node('p', t.activity));
       if (t.overview) copy.append(node('p', t.overview, 'lobby-overview'));
       hero.append(copy);
       if (t.coverPath) void import('../../tournament-cover.js').then(({ tournamentCoverUrl }) => tournamentCoverUrl(t.id)).then((url) => { if (url && hero.isConnected) { const image = node('img'); image.alt = `Portada de ${t.name}`; image.src = url; hero.prepend(image); } }).catch(() => {});
@@ -231,7 +241,8 @@ export default function TournamentPage() {
         if (!savedDraw && controls) stage.append(controls);
         if (savedDraw) {
           let parsed; try { parsed = JSON.parse(t.draw); } catch {}
-          const interactiveDecision = Boolean(parsed && t.format === 'SINGLE_ELIMINATION' && !t.winnerProfileId && canDecideResult(t, profiles, currentUser) && allEntriesPaid(t) && tournamentIsLive(t));
+          const repairWindowOpen = pendingResultRepair && !roomIsClosed(t) && Number.isFinite(competitionStart(t)) && Date.now() >= competitionStart(t) && allEntriesPaid(t) && t.rosterStatuses?.length && t.rosterStatuses.every((state) => state === 'ACCEPTED');
+          const interactiveDecision = Boolean(parsed && t.format === 'SINGLE_ELIMINATION' && (!t.winnerProfileId && tournamentIsLive(t) || repairWindowOpen) && canDecideResult(t, profiles, currentUser) && allEntriesPaid(t));
           const chooseWinner = interactiveDecision ? async (matchId, winnerProfileId) => {
             if (matchSaving) return;
             matchSaving = true;
@@ -246,7 +257,7 @@ export default function TournamentPage() {
             } catch (cause) { setError(cause?.message || 'No pudimos guardar el resultado.'); }
             finally { matchSaving = false; }
           } : undefined;
-          if (parsed) { const board = drawBoard(parsed, { winnerId: t.winnerProfileId, playerButton: peopleButton, selfPlayer: (profileId) => owner(profiles.get(profileId)) === currentUser?.userId, onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
+          if (parsed) { const board = drawBoard(parsed, { winnerId: pendingResultRepair ? null : t.winnerProfileId, statusText: pendingResultRepair ? 'Resultado incompleto · continuá la llave' : undefined, playerButton: peopleButton, selfPlayer: (profileId) => owner(profiles.get(profileId)) === currentUser?.userId, onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
           if (lobby.childElementCount) container.append(lobby);
           container.append(stage);
           if (boardNode && winnerJustRecorded) animateWinner(boardNode, t.winnerProfileId);

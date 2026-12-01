@@ -181,3 +181,12 @@ html[data-theme] body.proveit-theme #tournamentDraw .draw-match{background:trans
 #tournamentDraw .draw-ranking-round{flex:0 0 clamp(220px,35vw,315px)}
 #tournamentDraw .draw-ranking-round .draw-ranking-match{padding-top:8px}
 @media(max-width:520px){#tournamentDraw .draw-player.bracket-champion{grid-template-columns:28px minmax(0,1fr);grid-template-rows:auto auto;min-height:72px}#tournamentDraw .draw-player.bracket-champion>.bracket-trophy{grid-column:1;grid-row:1 / span 2;width:28px;height:28px}#tournamentDraw .draw-player.bracket-champion>.participant-trigger{grid-column:2;grid-row:1 / span 2}#tournamentDraw .draw-player.bracket-champion>.winner-tag{grid-column:2;grid-row:3;justify-self:start}}
+
+/* Mantener el inicio visible y compactar las rondas para que las llaves chicas
+   entren juntas; las llaves grandes conservan el desplazamiento horizontal. */
+#tournamentDraw .draw-board{min-width:0;max-width:100%;scroll-padding-inline:0}
+#tournamentDraw .draw-canvas{gap:clamp(14px,1.6vw,20px)}
+#tournamentDraw .draw-round{flex:0 0 clamp(184px,16vw,205px);min-width:0}
+.tournament-preview .draw-canvas{gap:clamp(14px,1.6vw,20px)}
+.tournament-preview .draw-round{flex:0 0 clamp(184px,16vw,205px);min-width:0}
+@media(max-width:700px){#tournamentDraw .draw-canvas,.tournament-preview .draw-canvas{gap:16px}#tournamentDraw .draw-round,.tournament-preview .draw-round{flex-basis:clamp(184px,48vw,205px)}}

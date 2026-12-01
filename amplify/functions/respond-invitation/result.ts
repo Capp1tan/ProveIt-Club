@@ -2,7 +2,7 @@ import {resolveBracket} from '../../../shared/tournament-bracket';
 import {competitionStart,usesCompetition,attendanceReady,pendingDrawApprovals} from '../../../shared/competition';
 // El resultado 1v1 es definitivo: sólo el árbitro acordado puede registrarlo.
 import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { assertActiveTournament } from '../lifecycle';
+import { assertActiveTournament, roomIsClosed } from '../lifecycle';
 import {validatePodium,allEntriesPaid} from '../../../shared/tournament-room';
 export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, tournamentId: string, winnerProfileId: string,resultReason='',resultKind='NORMAL',runnerUpProfileId?:string,thirdPlaceProfileId?:string,matchId?:string) {
   const TableName=process.env.TOURNAMENT_TABLE_NAME!;
@@ -11,6 +11,14 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   assertActiveTournament(t);
   if(t?.creationPaymentStatus==='REVERSED')throw new Error('El pago de creación fue revertido. Contactá al administrador.');
   if(!t || !t.participantIds?.length)throw new Error('Torneo inválido.');
+  let repairingPrematureCompletion=false;
+  if(t.format==='SINGLE_ELIMINATION' && t.winnerProfileId && t.draw){
+    try {
+      const savedDraw=JSON.parse(t.draw),finalMatchId=savedDraw.rounds?.at(-1)?.matches?.at(-1)?.id;
+      repairingPrematureCompletion=Boolean(finalMatchId && !savedDraw.results?.[finalMatchId]);
+    } catch {}
+    if(repairingPrematureCompletion && roomIsClosed(t))throw new Error('La sala ya cerró; no se puede modificar la llave.');
+  }
   if(!['NORMAL','DISPUTED','SANCTION'].includes(resultKind) || typeof resultReason!=='string' || resultReason.length>500 || (resultKind!=='NORMAL' && resultReason.trim().length<10))throw new Error('Los resultados discutidos y las sanciones necesitan un motivo de 10 a 500 caracteres.');
   if(!Number.isFinite(competitionStart(t)) || Date.now()<competitionStart(t) || (usesCompetition(t) && (!attendanceReady(t) || pendingDrawApprovals(t).length>0))) throw new Error('Todavía no llegó el horario de inicio.');
   if(!allEntriesPaid(t))throw new Error('Hay pagos de inscripción pendientes de revisión.');
@@ -52,11 +60,11 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   const podium=validatePodium(t.participantIds,winnerProfileId,runnerUpProfileId,thirdPlaceProfileId);
   const sameResult=(row:any)=>row?.winnerProfileId===winnerProfileId && row.decidedBySub===sub && (row.runnerUpProfileId || null)===podium.runnerUp && (row.thirdPlaceProfileId || null)===podium.thirdPlace;
   // Reintentar la misma decisión es seguro; una distinta nunca pisa la anterior.
-  if(t.winnerProfileId) {
+  if(t.winnerProfileId && !repairingPrematureCompletion) {
     if(sameResult(t)) return t;
     throw new Error('Este duelo ya tiene un resultado definitivo.');
   }
-  if(t.status!=='READY' || !t.draw || !Array.isArray(t.rosterStatuses) || !t.rosterStatuses.every((state:string)=>state==='ACCEPTED')) throw new Error('Faltan confirmaciones o el sorteo del duelo.');
+  if((t.status!=='READY' && !(repairingPrematureCompletion && t.status==='COMPLETED')) || !t.draw || !Array.isArray(t.rosterStatuses) || !t.rosterStatuses.every((state:string)=>state==='ACCEPTED')) throw new Error('Faltan confirmaciones o el sorteo del duelo.');
   const winnerName=t.participantNames[t.participantIds.indexOf(winnerProfileId)];
   const intermediate=nextDraw && t.format==='SINGLE_ELIMINATION'
     ? matchId!==JSON.parse(nextDraw).rounds.at(-1)?.matches.at(-1)?.id
@@ -64,12 +72,16 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   const drawGuard=nextDraw?' AND #draw = :oldDraw':'';
   const drawNames=nextDraw?{'#draw':'draw'}:{};
   const drawValues=nextDraw?{':draw':nextDraw,':oldDraw':t.draw}:{};
+  const condition=repairingPrematureCompletion
+    ? 'attribute_not_exists(deletedAt) AND winnerProfileId = :legacyWinner AND #status = :completed AND membershipRevision = :revision AND (attribute_not_exists(creationPaymentStatus) OR creationPaymentStatus=:paid OR creationPaymentStatus=:exempt)'+drawGuard
+    : 'attribute_not_exists(deletedAt) AND attribute_not_exists(winnerProfileId) AND #status = :ready AND membershipRevision = :revision AND (attribute_not_exists(creationPaymentStatus) OR creationPaymentStatus=:paid OR creationPaymentStatus=:exempt)'+drawGuard;
+  const reopenExpression='SET #draw = :draw, updatedAt = :now, #status = :ready REMOVE winnerProfileId, winnerName, decidedBySub, decidedByLabel, decidedAt, resultReason, resultKind, runnerUpProfileId, thirdPlaceProfileId';
   try {
     const result=await db.send(new UpdateCommand({TableName,Key:{id:tournamentId},
-      UpdateExpression:intermediate?'SET #draw = :draw, updatedAt = :now':'SET winnerProfileId = :winner, winnerName = :name, decidedBySub = :sub, decidedByLabel = :label, decidedAt = :now, updatedAt = :now, #status = :completed, resultReason=:reason, resultKind=:kind, runnerUpProfileId=:second, thirdPlaceProfileId=:third'+(nextDraw?', #draw = :draw':''),
-      ConditionExpression:'attribute_not_exists(deletedAt) AND attribute_not_exists(winnerProfileId) AND #status = :ready AND membershipRevision = :revision AND (attribute_not_exists(creationPaymentStatus) OR creationPaymentStatus=:paid OR creationPaymentStatus=:exempt)'+drawGuard,
+      UpdateExpression:intermediate?(repairingPrematureCompletion?reopenExpression:'SET #draw = :draw, updatedAt = :now'):'SET winnerProfileId = :winner, winnerName = :name, decidedBySub = :sub, decidedByLabel = :label, decidedAt = :now, updatedAt = :now, #status = :completed, resultReason=:reason, resultKind=:kind, runnerUpProfileId=:second, thirdPlaceProfileId=:third'+(nextDraw?', #draw = :draw':''),
+      ConditionExpression:condition,
       ExpressionAttributeNames:{'#status':'status',...drawNames},
-      ExpressionAttributeValues:{':ready':'READY',':revision':t.membershipRevision || 0,':paid':'APPROVED',':exempt':'EXEMPT',':now':now,...drawValues,...(intermediate?{}:{':second':podium.runnerUp,':third':podium.thirdPlace,':reason':resultReason.trim(),':kind':resultKind,':winner':winnerProfileId,':name':winnerName,':sub':sub,':label':decidedByLabel,':completed':'COMPLETED'})},ReturnValues:'ALL_NEW'}));
+      ExpressionAttributeValues:{':ready':'READY',':revision':t.membershipRevision || 0,':paid':'APPROVED',':exempt':'EXEMPT',':now':now,...(repairingPrematureCompletion || !intermediate?{':completed':'COMPLETED'}:{}),...(repairingPrematureCompletion?{':legacyWinner':t.winnerProfileId}:{}),...drawValues,...(intermediate?{}:{':second':podium.runnerUp,':third':podium.thirdPlace,':reason':resultReason.trim(),':kind':resultKind,':winner':winnerProfileId,':name':winnerName,':sub':sub,':label':decidedByLabel})},ReturnValues:'ALL_NEW'}));
     return result.Attributes;
   } catch(error) {
     if((error as Error).name!=='ConditionalCheckFailedException') throw error;
