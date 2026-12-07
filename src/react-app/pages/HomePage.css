@@ -1,7 +1,7 @@
 .react-home { width: 100%; }
 .react-hero { --hero-blend: #111521; position: relative; isolation: isolate; min-height: 700px; display: block; margin: 0 calc(-1 * 5.2vw); overflow: visible; border: 0; }
 .react-hero::after { content: none; }
-.react-hero-images { position: absolute; z-index: 0; inset: 0 calc(50% - 50vw) 0 30%; width: auto; height: 100%; overflow: hidden; pointer-events: none; }
+.react-hero-images { position: absolute; z-index: 0; inset: 0 calc(50% - 50vw) 0 30%; width: auto; height: 100%; overflow: hidden; pointer-events: none; container-type: size; }
 .react-hero-images::after { content: none; }
 .react-hero-images :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 58% center; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 36%, #000 100%), linear-gradient(180deg, transparent 0%, #000 10%, #000 58%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 36%, #000 100%), linear-gradient(180deg, transparent 0%, #000 10%, #000 58%, transparent 100%); mask-composite: intersect; opacity: 0; transition: opacity 400ms ease; }
 .react-hero-images .is-active { opacity: 1; }
@@ -160,11 +160,18 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
 .react-hero-images video {
   object-fit: contain;
   object-position: center;
-  -webkit-mask-image: linear-gradient(90deg, transparent 2%, #000 32%), linear-gradient(180deg, transparent 0%, #000 15%, #000 83%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 2%, #000 32%), linear-gradient(180deg, transparent 0%, #000 15%, #000 83%, transparent 100%);
+  --clip-top: max(0%, calc(50% - 30cqw));
+  --clip-bottom: min(100%, calc(50% + 30cqw));
+  --clip-mask: linear-gradient(90deg, transparent 2%, #000 32%),
+    linear-gradient(180deg, transparent var(--clip-top), #000 calc(var(--clip-top) + 9%), #000 calc(var(--clip-bottom) - 9%), transparent var(--clip-bottom));
+  -webkit-mask-image: var(--clip-mask);
+  mask-image: var(--clip-mask);
 }
 @media(max-width:760px) {
   .react-hero-images video {
+    left: -20%;
+    width: 120%;
+    max-width: none;
     object-fit: cover;
     object-position: right center;
     -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
