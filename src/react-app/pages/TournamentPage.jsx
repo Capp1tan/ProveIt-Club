@@ -15,7 +15,7 @@ import { mountChat } from '../../chat-ui.js';
 import { deleteTournament } from '../../maintenance-api.js';
 import { formats, formatImage } from '../../tournament-formats.js';
 import { scheduleLabel } from '../../tournament-schedule.js';
-import { competitionStart, usesCompetition } from '../../../shared/competition.ts';
+import { competitionStart, competitionState, hasManualDraw, usesCompetition } from '../../../shared/competition.ts';
 import { resolveBracket } from '../../../shared/tournament-bracket.ts';
 import { allEntriesPaid, roomIsClosed, tournamentIsLive, validatePodium } from '../../../shared/tournament-room.ts';
 import './TournamentPage.css';
@@ -233,7 +233,7 @@ export default function TournamentPage() {
       const ready = Boolean(t.rosterStatuses?.length && t.rosterStatuses.every((value) => value === 'ACCEPTED') && allEntriesPaid(t) && t.creationPaymentStatus !== 'REVERSED');
       const bracketFocus = ready && (savedDraw || usesCompetition(t));
       const hero = node('header', '', 'tournament-cover react-tournament-cover'), copy = node('div', '', 'tournament-cover-content');
-      copy.append(node('p', pendingResultRepair ? 'RESULTADO INCOMPLETO · CONTINUÁ LA LLAVE' : t.winnerProfileId ? 'TORNEO FINALIZADO' : savedDraw ? 'TODOS CONFIRMADOS · SORTEO GUARDADO' : 'SALA DE ESPERA', 'eyebrow'), node('h1', t.name), node('p', t.activity));
+      copy.append(node('p', pendingResultRepair ? 'RESULTADO INCOMPLETO · CONTINUÁ LA LLAVE' : t.winnerProfileId ? 'TORNEO FINALIZADO' : savedDraw ? (hasManualDraw(t) ? 'TODOS CONFIRMADOS · CRUCES ELEGIDOS' : 'TODOS CONFIRMADOS · SORTEO GUARDADO') : 'SALA DE ESPERA', 'eyebrow'), node('h1', t.name), node('p', t.activity));
       if (t.overview) copy.append(node('p', t.overview, 'lobby-overview'));
       hero.append(copy);
       if (t.coverPath) void import('../../tournament-cover.js').then(({ tournamentCoverUrl }) => tournamentCoverUrl(t.id)).then((url) => { if (url && hero.isConnected) { const image = node('img'); image.alt = `Portada de ${t.name}`; image.src = url; hero.prepend(image); } }).catch(() => {});
@@ -272,16 +272,20 @@ export default function TournamentPage() {
             } catch (cause) { setError(cause?.message || 'No pudimos guardar el resultado.'); }
             finally { matchSaving = false; }
           } : undefined;
-          if (parsed) { const board = drawBoard(parsed, { winnerId: pendingResultRepair ? null : t.winnerProfileId, statusText: pendingResultRepair ? 'Resultado incompleto · continuá la llave' : undefined, playerButton: teamButton, selfPlayer: (profileId) => (teamsById.get(profileId)?.memberIds || [profileId]).some((memberId) => owner(profiles.get(memberId)) === currentUser?.userId), onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
+          if (parsed) { const board = drawBoard(parsed, { winnerId: pendingResultRepair ? null : t.winnerProfileId, statusText: pendingResultRepair ? 'Resultado incompleto · continuá la llave' : hasManualDraw(t) && !t.winnerProfileId ? 'Cruces elegidos' : undefined, playerButton: teamButton, selfPlayer: (profileId) => (teamsById.get(profileId)?.memberIds || [profileId]).some((memberId) => owner(profiles.get(memberId)) === currentUser?.userId), onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
           if (lobby.childElementCount) container.append(lobby);
           container.append(stage);
           if (boardNode && winnerJustRecorded) animateWinner(boardNode, t.winnerProfileId);
-          else if (boardNode && drawJustCreated) void animateDraw(t, boardNode, currentUser?.userId);
+          else if (boardNode && drawJustCreated && !hasManualDraw(t)) void animateDraw(t, boardNode, currentUser?.userId);
           if (controls) container.append(controls);
           if (parsed && t.winnerProfileId) { /* winner animation is only played on the result transition above */ }
         } else {
-          const preview = node('div', '', 'bracket-stage-preview'); preview.append(node('h3', 'Llave por sortear'));
-          const model = node('div'); const dispose = renderTournamentPreview(model, { format: t.format, count: t.participantIds.length, awaitingDraw: true }); boardCleanup = dispose; preview.append(model); stage.append(preview); if (lobby.childElementCount) container.append(lobby); container.append(stage);
+          const preview = node('div', '', 'bracket-stage-preview'); preview.append(node('h3', hasManualDraw(t) ? 'Llave elegida' : 'Llave por sortear'));
+          const model = node('div');
+          const competitors = teamsById.size ? [...teamsById.values()].map(({id,name}) => ({id,name})) : t.participantIds.map((id, i) => ({id, name: t.participantNames[i]}));
+          const manualOrder = competitionState(t).manualOrder;
+          const ordered = manualOrder ? manualOrder.map(id => competitors.find(item => item.id === id)).filter(Boolean) : competitors;
+          const dispose = renderTournamentPreview(model, { format: t.format, count: competitors.length, players:ordered, awaitingDraw: !manualOrder, manual:Boolean(manualOrder) }); boardCleanup = dispose; preview.append(model); stage.append(preview); if (lobby.childElementCount) container.append(lobby); container.append(stage);
         }
       } else { container.append(lobby); if (controls) container.append(controls); }
       if (t.prizeTitle || t.prizeExpected === true) {

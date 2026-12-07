@@ -31,11 +31,11 @@ const original=t.draw,firstStart=competitionStart(t);
 ok(firstStart,now+120000);ok(t.status,'READY');ok(tournamentIsLive(t,now+119999),false);ok(tournamentIsLive(t,firstStart),true);
 // Repetir la asistencia no vuelve a sortear ni reinicia el reloj.
 t=action(t,'d',true,now+1000);ok(t.draw,original);ok(competitionStart(t),firstStart);
-fail(()=>changeCompetition(t,'other',[],{action:'SWAP',fromProfileId:'b',toProfileId:'c',reason:'Cambio solicitado',drawRevision:1},now),/organizador/);
-fail(()=>changeCompetition(t,'org',[],{action:'SWAP',fromProfileId:'b',toProfileId:'c',reason:'Cambio solicitado',drawRevision:0},now),/cambió/);
-const swap={action:'SWAP',fromProfileId:'b',toProfileId:'c',reason:'Balancear el encuentro solicitado',drawRevision:1};
+fail(()=>changeCompetition(t,'other',[],{action:'SWAP',fromProfileId:'b',toProfileId:'d',reason:'Cambio solicitado',drawRevision:1},now),/organizador/);
+fail(()=>changeCompetition(t,'org',[],{action:'SWAP',fromProfileId:'b',toProfileId:'d',reason:'Cambio solicitado',drawRevision:0},now),/cambió/);
+const swap={action:'SWAP',fromProfileId:'b',toProfileId:'d',reason:'Balancear el encuentro solicitado',drawRevision:1};
 t=changeCompetition(t,'org',[],swap,now+2000,deterministic);let state=competitionState(t);
-ok(t.status,'DRAW_APPROVAL');ok(competitionStart(t),NaN);ok(state.originalDraw,original);ok(JSON.parse(t.draw).order.map(p=>p.id),['a','c','b','d']);ok(state.affected.sort(),ids);ok(state.changes.length,1);ok(state.changes[0].before.a[0].rival,'b');ok(state.changes[0].after.a[0].rival,'c');
+ok(t.status,'DRAW_APPROVAL');ok(competitionStart(t),NaN);ok(state.originalDraw,original);ok(JSON.parse(t.draw).order.map(p=>p.id),['a','d','c','b']);ok(state.affected.sort(),ids);ok(state.changes.length,1);ok(state.changes[0].before.a[0].rival,'d');ok(state.changes[0].after.a[0].rival,'b');
 fail(()=>changeCompetition(t,'org',[],{action:'ACCEPT_DRAW',drawRevision:2},now),/otro jugador/);
 fail(()=>changeCompetition(t,'user-a',['a'],{action:'ACCEPT_DRAW',drawRevision:1},now),/cambió/);
 for(const id of ids)t=changeCompetition(t,'user-'+id,[id],{action:'ACCEPT_DRAW',drawRevision:2},now+3000,deterministic);
@@ -47,6 +47,18 @@ fail(()=>changeCompetition(t,'org',[],{...swap,drawRevision:2},now+125000),/come
 fail(()=>action({...t,deletedAt:new Date().toISOString()},'a',true),/eliminado/);
 fail(()=>action({...t,winnerProfileId:'a'},'a',true),/finalizó/);
 const reset=JSON.parse(resetCompetition(t));ok(reset.attendance,{});ok(reset.startAt,null);ok(reset.changes.length,1);ok(reset.originalDraw,null);
+// La confirmación usa la misma llave manual que muestra la creación.
+const manualOrder=['c','b','a','d'];
+const manuallySeeded={...t, status:'CHECK_IN', draw:null, competitionState:JSON.stringify({manualOrder})};
+const confirmed=changeCompetition(manuallySeeded,'org',[],{action:'DRAW_SCHEDULE'},now);
+const manualDraw=JSON.parse(confirmed.draw);
+ok(manualDraw.order.map(({id})=>id),manualOrder);
+ok(manualDraw.rounds[0].matches.map(({left,right})=>[left.playerId,right.playerId]),[['c','d'],['b','a']]);
+ok(competitionState(confirmed).manualOrder,manualOrder);
+ok(JSON.parse(resetCompetition(confirmed)).manualOrder,manualOrder);
+const teams=[{id:'a',name:'Equipo A',memberIds:['a','b']},{id:'c',name:'Equipo B',memberIds:['c','d']}];
+ok(JSON.parse(createDraw({...t,format:'DUEL',teams:JSON.stringify(teams),competitionState:JSON.stringify({manualOrder:['c','a']})})).order.map(({id})=>id),['c','a']);
+fail(()=>createDraw({...manuallySeeded,competitionState:JSON.stringify({manualOrder:['a','a','b','c']})}),/no coincide/);
 // Todas las modalidades conservan orden y jugadores al reconstruir posiciones.
 for(const format of ['DUEL','ROUND_ROBIN','SINGLE_ELIMINATION','DOUBLE_ELIMINATION','SWISS','FREE_FOR_ALL']){const draw=JSON.parse(deterministic({...t,format},[{id:'d',name:'Dante'},{id:'c',name:'Cami'},{id:'b',name:'Bruno'},{id:'a',name:'Ana'}]));ok(draw.order.map(p=>p.id),['d','c','b','a']);ok(draw.rounds.length>0,true);}
 console.log(checks+' comprobaciones correctas: asistencia, reloj, permisos, sorteo persistente, cambios transparentes, nueva aceptación y bloqueo al comenzar.');

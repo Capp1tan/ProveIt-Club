@@ -1,7 +1,7 @@
 import {resolveBracket} from '../shared/tournament-bracket.ts';
 import {connectBracket} from './bracket-lines.js';
 const element=(tag,text='',className='')=>{const node=document.createElement(tag);node.textContent=text;node.className=className;return node;};
-export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,roundLimit,onChooseWinner,statusText,animateMatchIds=new Set()}={}) {
+export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,onChooseWinner,statusText,animateMatchIds=new Set()}={}) {
   const section=element('section','','tournament-panel'+(preview?' tournament-preview':'')); if(!preview)section.id='tournamentDraw';
   const header=element('header','','bracket-reveal-header');
   const status=element('h2',preview?'Vista previa de la llave':statusText || (winnerId?'Torneo finalizado':'Cruces sorteados'),'bracket-reveal-status');
@@ -32,7 +32,7 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
     if(player) {
       row.dataset.playerLabel=player.name;
       row.dataset.playerId=player.id;
-      row.append(playerButton?.(player.id,player.name) || element('span',player.name));
+      row.append(playerButton?.(player.id,player.name,matchId) || element('span',player.name));
       if(selfPlayer?.(player.id)){row.classList.add('draw-self-slot');row.append(element('small','Vos','draw-self'));}
       const matchWinner=draw.results?.[matchId]?.winnerId;
       if(matchWinner){
@@ -45,7 +45,7 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
     else {row.append(element('span',(slot.outcome==='loser'?'Perdedor de ':'Ganador de ')+slot.source,'draw-placeholder'));}
     return row;
   };
-  draw.rounds.slice(0,roundLimit).forEach(round=>{
+  draw.rounds.forEach(round=>{
     const column=element('section','','draw-round');
     column.append(element('h3',round.group==='Perdedores' || round.group==='Ganadores'?'Llave de '+round.group.toLowerCase()+' · '+round.name:round.name));
     const matches=element('div','','round-matches');column.append(matches);
@@ -85,7 +85,8 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
   if(knockout && finalMatch){
     const duel=draw.format==='DUEL';
     const column=element('section','','draw-round draw-winner-round'+(duel?' draw-duel-winner-round':''));
-    column.append(element('h3',duel?'Ganador del duelo':'Campeón del torneo'));
+    const winnerTitle=element('h3',duel?'Ganador del duelo':'Campeón del torneo');
+    if(!duel)column.append(winnerTitle);
     const matches=element('div','','round-matches');
     const card=element('article','','draw-match');
     card.dataset.matchId='bracket-champion';
@@ -97,6 +98,7 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
       result.classList.add('bracket-champion');
       result.prepend(element('span','🏆','bracket-trophy'));
     }
+    if(duel)card.append(winnerTitle);
     card.append(result);
     matches.append(card);
     column.append(matches);
@@ -137,7 +139,7 @@ export function drawBoard(draw,{winnerId,playerButton,selfPlayer,preview=false,r
   }
   section.append(board);
   board.scrollLeft=0;
-  requestAnimationFrame(()=>{if(board.isConnected)board.scrollLeft=0;});
+  if(!preview)requestAnimationFrame(()=>{if(board.isConnected)board.scrollLeft=0;});
   if(winner && !knockout && draw.format!=='FREE_FOR_ALL'){
     const champion=element('p','','bracket-champion');
     const trophy=element('span','🏆','bracket-trophy');

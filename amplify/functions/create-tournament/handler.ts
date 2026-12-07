@@ -16,6 +16,7 @@ type Arguments = {
   description?: string | null; conflicts?:string; participantIds: string[]; judgeIds: string[];
   overview?:string;coverPath?:string;prizeImagePath?:string;participantLimit?:number;prizeExpected?:boolean;
   teams?:string;
+  manualOrder?:string[];
   prizeType?:string;prizeTitle?:string;prizeDescription?:string;prizeHolder?:string;prizeFunder?:string;
   treasurerId?: string | null;
   arbitrationMode: string; startsAt: string; timeZone: string; acceptOrganizerDecision?: boolean;
@@ -78,6 +79,12 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
     if(new Set(teams.map(team=>team.memberIds.length)).size!==1)throw new Error('Todos los equipos deben tener la misma cantidad de integrantes.');
   }
   const competitionCount=teams.length || participantIds.length;
+  const competitorIds=teams.length?teams.map(team=>team.id):participantIds;
+  const manualOrder=args.manualOrder;
+  if(manualOrder!=null && (!Array.isArray(manualOrder) || manualOrder.length!==competitorIds.length ||
+    new Set(manualOrder).size!==competitorIds.length || manualOrder.some(id=>!competitorIds.includes(id)) ||
+    args.format==='FREE_FOR_ALL' || args.format==='SWISS'))throw new Error('Revisá las posiciones elegidas para la llave.');
+
   const payerMode=args.payerMode || 'PARTICIPANTS';
   if(!['ORGANIZER','PARTICIPANTS'].includes(payerMode))throw new Error('Elegí quién cubre el costo del torneo.');
   const participantLimit=args.participantLimit ?? participantIds.length;
@@ -119,7 +126,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const coverPath=await validateCover(args.coverPath,sub,args.tournamentId);
   const now = new Date().toISOString();
   const item = {
-    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null}),entryFeeCents:pricing.freeEntries?0:payerMode==='PARTICIPANTS'?participantShareCents(participantIds.length,pricing.standardAmountCents):0,entryPaymentStatuses:participantIds.map(()=> 'PENDING'),creationCostCents:tournamentCreationCostCents(participantIds.length),payerMode, termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
+    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null,...(manualOrder?{manualOrder}:{})}),entryFeeCents:pricing.freeEntries?0:payerMode==='PARTICIPANTS'?participantShareCents(participantIds.length,pricing.standardAmountCents):0,entryPaymentStatuses:participantIds.map(()=> 'PENDING'),creationCostCents:tournamentCreationCostCents(participantIds.length),payerMode, termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
     overview,coverPath,prizeImagePath,participantLimit,prizeExpected:args.prizeExpected ?? false,
     prizeType,prizeTitle,prizeDescription,prizeHolder,prizeFunder,prizeFundingStatus:prizeTitle?'CONFIRMED':'PENDING',prizeRevision:0,
     participantIds, participantNames: participantIds.map(id => names.get(id)),

@@ -1,22 +1,22 @@
-import {competitionState,usesCompetition,competitionStart,pendingDrawApprovals,attendanceReady} from '../shared/competition.ts';
+import {competitionState,usesCompetition,competitionStart,pendingDrawApprovals,attendanceReady,hasManualDraw} from '../shared/competition.ts';
 import {allEntriesPaid} from '../shared/tournament-room.ts';
 import {tournamentCompetition} from './tournaments-api.js';
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
 export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
  if(!usesCompetition(t) || t.winnerProfileId)return null;
  if(!allEntriesPaid(t) || !t.rosterStatuses?.every(v=>v==='ACCEPTED'))return null;
- const s=competitionState(t),root=el('section','','competition-actions rl-card'),mine=t.participantIds.find(id=>profiles.get(id)?.owner?.split('::')[0]===sub),start=competitionStart(t);
+ const manual=hasManualDraw(t),s=competitionState(t),root=el('section','','competition-actions rl-card'),mine=t.participantIds.find(id=>profiles.get(id)?.owner?.split('::')[0]===sub),start=competitionStart(t);
  if(Number.isFinite(start) && now>=start)return null;
  const message=el('p','','field-help');message.setAttribute('role','status');
  async function act(action,values){root.dataset.competitionBusy='true';root.querySelectorAll('button').forEach(b=>b.disabled=true);message.textContent='Guardando…';try{await tournamentCompetition(t.id,action,values);document.activeElement?.blur();await onChanged();}catch(e){delete root.dataset.competitionBusy;message.textContent=e.message;root.querySelectorAll('button').forEach(b=>b.disabled=false);}}
  if(!t.draw){
   if(attendanceReady(t) && sub===t.createdBySub){
-   const draw=el('button','Sortear participantes','primary-button');
+   const draw=el('button',manual?'Confirmar cruces elegidos':'Sortear participantes','primary-button');
    draw.type='button';draw.dataset.drawSchedule='';
    draw.disabled=now<Date.parse(t.startsAt);
    draw.addEventListener('click',()=>void act('DRAW_SCHEDULE',{}));
-   root.append(draw,el('p','El sorteo se habilita a la hora programada.','field-help'));
-  }else root.append(el('p','El organizador sorteará los cruces.'));
+   root.append(draw,el('p',manual?'La llave elegida se habilita a la hora programada.':'El sorteo se habilita a la hora programada.','field-help'));
+  }else root.append(el('p',manual?'Se usarán los cruces elegidos por el organizador.':'El organizador sorteará los cruces.'));
 
  }
 
@@ -36,9 +36,9 @@ export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
 }
 export function drawAudit(t){
  if(!usesCompetition(t))return null;const s=competitionState(t);if(!s.originalDraw)return null;
- const root=el('details','','tournament-panel draw-audit');root.append(el('summary','Sorteo original y cambios de posiciones'));
+ const root=el('details','','tournament-panel draw-audit');root.append(el('summary',hasManualDraw(t)?'Llave original y cambios de posiciones':'Sorteo original y cambios de posiciones'));
  const names=Object.fromEntries(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{};for(const team of teams)names[team.id]=team.name;
- const original=JSON.parse(s.originalDraw),list=el('ol');original.order.forEach(p=>list.append(el('li',p.name)));root.append(el('h3','Orden original del sorteo'),list);
+ const original=JSON.parse(s.originalDraw),list=el('ol');original.order.forEach(p=>list.append(el('li',p.name)));root.append(el('h3',hasManualDraw(t)?'Orden elegido al crear el torneo':'Orden original del sorteo'),list);
  // Los encuentros originales muestran contra quién había tocado jugar.
  for(const round of original.rounds){for(const m of round.matches){const a=m.left?.playerId,b=m.right?.playerId;if(a || b)root.append(el('p',round.name+': '+(names[a] || 'Pase libre')+' vs '+(names[b] || 'Pase libre')));}}
  if(!s.changes?.length)root.append(el('p','El organizador no cambió ninguna posición.'));

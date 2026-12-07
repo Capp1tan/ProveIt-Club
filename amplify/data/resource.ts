@@ -156,6 +156,7 @@ const schema = a.schema({
     .handler(a.handler.function(respondInvitation)),
   createClubTournament: a.mutation().arguments({
     tournamentId: a.id().required(),
+    manualOrder: a.id().array(),
     payerMode:a.string(),
     arbitrationMode: a.string().required(),
     startsAt: a.datetime().required(),
