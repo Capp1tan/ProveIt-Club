@@ -6,11 +6,13 @@ import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-s
 import { read,fee,assertBillingAccess,ensureCheckout,publicCheckout } from '../billing/common';
 import { assertVerifiedPhone, assertActiveAccount } from '../lifecycle';
 import { validateCover } from '../tournament-cover';
+import { participantShareCents, tournamentCreationCostCents } from '../../../shared/tournament-pricing';
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const formats = new Set(['DUEL', 'ROUND_ROBIN', 'SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION', 'SWISS', 'FREE_FOR_ALL']);
 type Arguments = {
   tournamentId: string; name: string; activity: string; format: string;
+  payerMode?:string;
   description?: string | null; conflicts?:string; participantIds: string[]; judgeIds: string[];
   overview?:string;coverPath?:string;prizeImagePath?:string;participantLimit?:number;prizeExpected?:boolean;
   teams?:string;
@@ -76,6 +78,8 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
     if(new Set(teams.map(team=>team.memberIds.length)).size!==1)throw new Error('Todos los equipos deben tener la misma cantidad de integrantes.');
   }
   const competitionCount=teams.length || participantIds.length;
+  const payerMode=args.payerMode || 'PARTICIPANTS';
+  if(!['ORGANIZER','PARTICIPANTS'].includes(payerMode))throw new Error('Elegí quién cubre el costo del torneo.');
   const participantLimit=args.participantLimit ?? participantIds.length;
   if(!Number.isInteger(participantLimit) || participantLimit<2 || participantLimit>64 || participantLimit!==participantIds.length)throw new Error('Completá todas las invitaciones del cupo elegido.');
   if(args.prizeExpected!==undefined && typeof args.prizeExpected!=='boolean')throw new Error('Indicá si se prevé un premio.');
@@ -115,7 +119,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const coverPath=await validateCover(args.coverPath,sub,args.tournamentId);
   const now = new Date().toISOString();
   const item = {
-    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null}),entryFeeCents:pricing.participantAmountCents,entryPaymentStatuses:participantIds.map(()=> 'PENDING'), termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
+    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null}),entryFeeCents:pricing.freeEntries?0:payerMode==='PARTICIPANTS'?participantShareCents(participantIds.length):0,entryPaymentStatuses:participantIds.map(()=> 'PENDING'),creationCostCents:tournamentCreationCostCents(participantIds.length),payerMode, termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
     overview,coverPath,prizeImagePath,participantLimit,prizeExpected:args.prizeExpected ?? false,
     prizeType,prizeTitle,prizeDescription,prizeHolder,prizeFunder,prizeFundingStatus:prizeTitle?'CONFIRMED':'PENDING',prizeRevision:0,
     participantIds, participantNames: participantIds.map(id => names.get(id)),
@@ -132,20 +136,21 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
       tournamentId: args.tournamentId, tournamentName: name,
       recipientSub: owners[index], profileId: profile.id, rosterIndex: index,
       role: index < participantIds.length ? 'PARTICIPANT' : index < participantIds.length + judgeIds.length ? 'JUDGE' : 'TREASURER',
-      status:'PENDING',entryFeeCents:index<participantIds.length?pricing.participantAmountCents:0,
+      status:'PENDING',entryFeeCents:index<participantIds.length?item.entryFeeCents:0,
       arbitrationMode: args.arbitrationMode, startsAt: args.startsAt, timeZone: args.timeZone,
       rulesSnapshot: description+(teams.length?'\nEquipo asignado: '+teams.find(team=>team.memberIds.includes(profile.id))?.name:'' )+(args.prizeExpected?'\nPremio: '+(prizeTitle || 'Por definir')+(prizeDescription?' · '+prizeDescription:'')+' · Tipo: '+prizeType+' · Entrega: '+(prizeHolder || 'Sin declarar')+' · Financia: '+(prizeFunder || 'Sin declarar'):''), consentVersion: noJudge ? 'NO_JUDGE_V1' : null,
       consentAcceptedAt:null,
       invitedBySub: sub, createdAt: now, updatedAt: now, __typename: 'TournamentInvitation',
     }));
-  // Recibo interno de publicación gratuita. Ningún checkout se crea para organizar.
-  const receipt={id:args.tournamentId,kind:'CREATION',createdBySub:sub,tournamentName:name,status:'EXEMPT',amountCents:0,currency:'ARS',paymentMode:pricing.mode,
-    exemptionSource:'FREE_CREATION',expiresAt:args.startsAt,createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
+  const baseCreationCost=tournamentCreationCostCents(participantIds.length);
+  const organizerPays=payerMode==='ORGANIZER' && !pricing.freeEntries;
+  // El payload permite al webhook publicar el torneo sólo después de confirmar el pago.
+  const receipt={id:args.tournamentId,kind:'CREATION',createdBySub:sub,tournamentName:name,status:organizerPays?'PENDING':'EXEMPT',amountCents:organizerPays?baseCreationCost:0,participantAmountCents:item.entryFeeCents,currency:'ARS',paymentMode:pricing.mode,paymentProvider:pricing.paymentProvider,payerMode,
+    exemptionSource:organizerPays?undefined:pricing.freeEntries?'FREE_CREATION':'PARTICIPANTS_COVER_CREATION',payload:JSON.stringify({tournament:{...item,creationPaymentStatus:'APPROVED',paymentMode:pricing.mode},invites}),expiresAt:args.startsAt,createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
   try{await db.send(new TransactWriteCommand({TransactItems:[
     {ConditionCheck:{TableName:process.env.CLAIM_TABLE_NAME!,Key:{id:'deleted-account:'+sub},ConditionExpression:'attribute_not_exists(id)'}},
     {Put:{TableName:process.env.PAYMENT_TABLE_NAME!,Item:receipt,ConditionExpression:'attribute_not_exists(id)'}},
-    {Put:{TableName:tournamentTable,Item:{...item,creationPaymentStatus:'EXEMPT',paymentMode:pricing.mode},ConditionExpression:'attribute_not_exists(id)'}},
-    ...invites.map(invite=>({Put:{TableName:process.env.INVITATION_TABLE_NAME!,Item:invite,ConditionExpression:'attribute_not_exists(id)'}})),
+    ...(!organizerPays?[{Put:{TableName:tournamentTable,Item:{...item,creationPaymentStatus:'EXEMPT',paymentMode:pricing.mode},ConditionExpression:'attribute_not_exists(id)'}},...invites.map(invite=>({Put:{TableName:process.env.INVITATION_TABLE_NAME!,Item:invite,ConditionExpression:'attribute_not_exists(id)'}}))]:[]),
   ]}));}catch(error){if((error as Error).name!=='TransactionCanceledException')throw error;await assertActiveAccount(sub);const previous=await read('PAYMENT_TABLE_NAME',args.tournamentId);if(previous)return ensureCheckout(previous,sub);throw new Error('No pudimos crear el torneo. Reintentá con el mismo formulario.');}
-  return publicCheckout(receipt);
+  return organizerPays?ensureCheckout(receipt,sub):publicCheckout(receipt);
 };

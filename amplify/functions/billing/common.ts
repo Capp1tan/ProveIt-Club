@@ -1,17 +1,18 @@
 // Sólo servidor: importes en centavos, claves en secretos y comprobación contra MP.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, UpdateCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, QueryCommand, UpdateCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {respond} from '../respond-invitation/handler';
 import {participationPricing} from '../../../shared/tournament-pricing';
 export const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 export const table = (key: string) => process.env[key]!;
 export const read = async (key: string, id: string): Promise<any> => (await db.send(new GetCommand({TableName:table(key),Key:{id},ConsistentRead:true}))).Item;
 export const mode = () => process.env.MERCADOPAGO_MODE === 'preview' ? 'PREVIEW' : process.env.MERCADOPAGO_MODE === 'live' ? 'LIVE' : 'TEST';
-export async function mp(path: string, body?: any, method?:string): Promise<any> {
+export async function mp(path: string, body?: any, method?:string, extraHeaders:Record<string,string>={}): Promise<any> {
   if(mode()==='PREVIEW') throw new Error('Los pagos están desactivados en esta vista previa.');
-  const token=process.env.MERCADOPAGO_ACCESS_TOKEN;
+  const isQrOrder = path === '/v1/orders' || path.startsWith('/v1/orders/');
+  const token = isQrOrder ? process.env.MERCADOPAGO_QR_ACCESS_TOKEN : process.env.MERCADOPAGO_ACCESS_TOKEN;
   if(!token) throw new Error('Los pagos todavía no están configurados.');
-  const response=await fetch('https://api.mercadopago.com'+path,{method:method || (body?'POST':'GET'),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(8000)});
+  const response=await fetch('https://api.mercadopago.com'+path,{method:method || (body?'POST':'GET'),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...extraHeaders},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(8000)});
   if(!response.ok) {
     // Nunca devolver respuestas del proveedor con datos privados o credenciales.
     console.warn('mercadopago_api_error',{status:response.status,path:path.split('?')[0]});
@@ -28,36 +29,60 @@ export async function creationExemption(sub:string) {
 }
 export async function fee() {
   const settings=await read('BILLING_SETTINGS_TABLE_NAME','participation');
-  if(mode()==='PREVIEW')return participationPricing({...settings,enabled:true,freeEntries:true},mode());
-  return participationPricing(settings,mode());
+  const paymentProvider=settings?.paymentProvider==='MERCADOPAGO_QR'?'MERCADOPAGO_QR':'MERCADOPAGO';
+  const mercadoPagoQrReady=Boolean(process.env.MERCADOPAGO_QR_ACCESS_TOKEN && process.env.MERCADOPAGO_QR_POS_ID);
+  if(mode()==='PREVIEW')return {...participationPricing({...settings,enabled:true,freeEntries:true},mode()),paymentProvider,mercadoPagoQrReady};
+  // Si todavía no existe una fila de configuración, el sitio permanece en
+  // modo gratuito de prueba. Sólo una decisión administrativa explícita puede
+  // activar los cobros más adelante.
+  return {...participationPricing({...settings,freeEntries:settings?.freeEntries!==false},mode()),paymentProvider,mercadoPagoQrReady};
 }
+export async function configuredPaymentProvider(){return (await fee()).paymentProvider;}
 export async function assertBillingAccess(sub:string) {
   if(mode()==='PREVIEW')return;
   if(mode()==='TEST' && !(await fee()).freeEntries && !(await creationExemption(sub)).enabled)throw new Error('Los pagos están en preparación. Por ahora sólo el Creador puede probar el proceso.');
 }
 export function publicCheckout(row:any) {
   // Las mutaciones no necesitan enviar el borrador ni el identificador del pagador.
-  return {id:row.id,kind:row.kind,tournamentId:row.tournamentId,participantProfileId:row.participantProfileId,entryConfirmed:row.entryConfirmed,tournamentName:row.tournamentName,createdBySub:row.createdBySub,status:row.status,amountCents:row.amountCents,currency:row.currency,paymentMode:row.paymentMode,checkoutUrl:row.deletedAt?null:row.checkoutUrl,expiresAt:row.expiresAt,createdAt:row.createdAt,updatedAt:row.updatedAt,deletedAt:row.deletedAt};
+  return {id:row.id,kind:row.kind,tournamentId:row.tournamentId,participantProfileId:row.participantProfileId,entryConfirmed:row.entryConfirmed,payerMode:row.payerMode,participantAmountCents:row.participantAmountCents,tournamentName:row.tournamentName,createdBySub:row.createdBySub,status:row.status,amountCents:row.amountCents,currency:row.currency,paymentMode:row.paymentMode,paymentProvider:row.paymentProvider || 'MERCADOPAGO',checkoutUrl:row.deletedAt?null:row.checkoutUrl,qrPayload:row.deletedAt?null:row.qrPayload,expiresAt:row.expiresAt,createdAt:row.createdAt,updatedAt:row.updatedAt,deletedAt:row.deletedAt};
 }
 export async function ensureCheckout(row:any,sub:string) {
   if(row.createdBySub!==sub)throw new Error('Esta solicitud no te pertenece.');
   if(row.deletedAt)throw new Error('La solicitud o el torneo fueron eliminados. No vuelvas a pagar este enlace.');
   if(row.status==='EXEMPT')return publicCheckout(row);
-  if(row.kind!=='ENTRY' && row.status==='PENDING')throw new Error('Ya no se cobra por crear torneos. Iniciá una creación nueva sin pagar este enlace.');
+  if(row.kind==='CREATION' && !row.payload && row.status==='PENDING')throw new Error('Este cobro de creación pertenece al flujo anterior. Iniciá un torneo nuevo.');
   if(row.paymentMode!==mode())throw new Error('Este enlace pertenece al entorno anterior. Creá un torneo nuevo para obtener un pago real.');
-  if(row.status==='APPROVED' || row.checkoutUrl || row.status==='REVERSED')return publicCheckout(row);
+  if(row.status==='APPROVED' || row.checkoutUrl || row.paymentOrderId || row.status==='REVERSED')return publicCheckout(row);
   if(Date.parse(row.expiresAt)<=Date.now())throw new Error('La solicitud venció. Creá un nuevo borrador.');
   if(row.paymentMode!==mode())throw new Error('Esta solicitud pertenece a otro entorno de pagos. Creá un nuevo borrador.');
   const now=new Date().toISOString(),lease=Date.now()+45000;
-  try {await db.send(new UpdateCommand({TableName:table('PAYMENT_TABLE_NAME'),Key:{id:row.id},UpdateExpression:'SET leaseUntil = :lease',ConditionExpression:'attribute_not_exists(checkoutUrl) AND (#s = :pending) AND (attribute_not_exists(leaseUntil) OR leaseUntil < :now)',ExpressionAttributeNames:{'#s':'status'},ExpressionAttributeValues:{':lease':lease,':now':Date.now(),':pending':'PENDING'}}));}
+  try {await db.send(new UpdateCommand({TableName:table('PAYMENT_TABLE_NAME'),Key:{id:row.id},UpdateExpression:'SET leaseUntil = :lease',ConditionExpression:'attribute_not_exists(checkoutUrl) AND attribute_not_exists(paymentOrderId) AND (#s = :pending) AND (attribute_not_exists(leaseUntil) OR leaseUntil < :now)',ExpressionAttributeNames:{'#s':'status'},ExpressionAttributeValues:{':lease':lease,':now':Date.now(),':pending':'PENDING'}}));}
   catch(error){if((error as Error).name!=='ConditionalCheckFailedException')throw error;return publicCheckout(await read('PAYMENT_TABLE_NAME',row.id));}
   try {
+    const provider=row.paymentProvider || 'MERCADOPAGO';
+    if(provider==='MERCADOPAGO_QR') {
+      const posId=process.env.MERCADOPAGO_QR_POS_ID;
+      if(!posId)throw new Error('El QR de Mercado Pago todavía no está configurado.');
+      const seconds=Math.max(30,Math.min(3600,Math.floor((Date.parse(row.expiresAt)-Date.now())/1000)));
+      const duration=`PT${Math.floor(seconds/60)}M${seconds%60}S`;
+      const title=row.kind==='ENTRY'?'Inscripción a '+row.tournamentName:'Creación de '+row.tournamentName;
+      const order=await mp('/v1/orders',{
+        type:'qr',total_amount:(row.amountCents/100).toFixed(2),description:`ProveIt Club - ${title}`.slice(0,150),external_reference:row.id,expiration_time:duration,
+        config:{qr:{external_pos_id:posId,mode:'dynamic'}},transactions:{payments:[{amount:(row.amountCents/100).toFixed(2)}]},
+        items:[{title:title.slice(0,150),unit_price:(row.amountCents/100).toFixed(2),quantity:1,unit_measure:'unit',external_code:row.id}],
+      },'POST',{'X-Idempotency-Key':row.id});
+      const amount=Number(order?.total_amount),currency=order?.currency || order?.currency_id;
+      const qrPayload=typeof order?.type_response?.qr_data==='string'?order.type_response.qr_data:'';
+      if(!order?.id || order.external_reference!==row.id || !Number.isFinite(amount) || Math.round(amount*100)!==row.amountCents || currency!=='ARS' || typeof qrPayload!=='string' || !qrPayload || qrPayload.length>12000)throw new Error('Mercado Pago no devolvió una orden QR válida. Revisá la sucursal y caja virtual configuradas.');
+      await db.send(new UpdateCommand({TableName:table('PAYMENT_TABLE_NAME'),Key:{id:row.id},UpdateExpression:'SET paymentProvider=:provider,paymentOrderId=:order,qrPayload=:qr,updatedAt=:now REMOVE leaseUntil',ConditionExpression:'leaseUntil=:lease AND #s=:pending',ExpressionAttributeNames:{'#s':'status'},ExpressionAttributeValues:{':provider':'MERCADOPAGO_QR',':order':String(order.id),':qr':qrPayload,':now':now,':lease':lease,':pending':'PENDING'}}));
+      return publicCheckout({...row,paymentProvider:'MERCADOPAGO_QR',paymentOrderId:String(order.id),qrPayload,updatedAt:now});
+    }
     const account=await mp('/users/me');
     if(account.site_id!=='MLA')throw new Error('La cuenta de cobro debe operar en Argentina.');
     if(mode()==='LIVE' && account.tags?.includes('test_user'))throw new Error('La cuenta de cobro todavía corresponde a un vendedor ficticio. Contactá al administrador.');
     const back='https://proveitclub.win/pago.html?id='+encodeURIComponent(row.id);
     const preference=await mp('/checkout/preferences',{
-      items:[{id:'tournament-entry',title:'ProveIt Club — inscripción a '+row.tournamentName,description:'Inscripción individual al torneo; no es un aporte a un fondo de premios',currency_id:'ARS',quantity:1,unit_price:row.amountCents/100}],
+      items:[{id:row.kind==='ENTRY'?'tournament-entry':'tournament-creation',title:row.kind==='ENTRY'?'ProveIt Club — inscripción a '+row.tournamentName:'ProveIt Club — creación de '+row.tournamentName,description:row.kind==='ENTRY'?'Inscripción individual al torneo; no es un aporte a un fondo de premios':'Costo fijo de creación del torneo',currency_id:'ARS',quantity:1,unit_price:row.amountCents/100}],
       external_reference:row.id,metadata:{proveit_checkout:row.id},
       back_urls:{success:back,pending:back,failure:back},auto_return:'approved',
       notification_url:process.env.PAYMENT_WEBHOOK_URL,
@@ -93,6 +118,37 @@ export async function reconcilePayment(paymentId:string) {
   const amount=Number(payment.transaction_amount);
   if(!Number.isFinite(amount) || Math.round(amount*100)!==row.amountCents)return;
   if(payment.metadata?.proveit_checkout!==row.id)return;
+  if((row.paymentProvider || 'MERCADOPAGO')!=='MERCADOPAGO')return;
+  await applyVerifiedPayment(row,payment);
+}
+export async function reconcileMercadoPagoQrOrder(checkoutId:string) {
+  if(!/^[0-9a-f-]{36}$/i.test(checkoutId || ''))return;
+  const target=await read('PAYMENT_TABLE_NAME',checkoutId),orderId=target?.paymentOrderId;
+  return reconcileMercadoPagoQrTarget(target,orderId);
+}
+export async function reconcileMercadoPagoQrOrderById(orderId:string) {
+  if(!/^ORD[A-Za-z0-9]{10,40}$/.test(orderId || ''))return;
+  const result=await db.send(new QueryCommand({TableName:table('PAYMENT_TABLE_NAME'),IndexName:'byPaymentOrder',KeyConditionExpression:'paymentOrderId=:orderId',ExpressionAttributeValues:{':orderId':orderId},Limit:1}));
+  return reconcileMercadoPagoQrTarget(result.Items?.[0],orderId);
+}
+async function reconcileMercadoPagoQrTarget(target:any,orderId:string) {
+  if(!target || !/^ORD[A-Za-z0-9]{10,40}$/.test(orderId || '') || target.paymentOrderId!==orderId || target.paymentProvider!=='MERCADOPAGO_QR' || target.paymentMode!==mode())return false;
+  const order=await mp('/v1/orders/'+encodeURIComponent(orderId));
+  if(order?.id!==orderId || order.external_reference!==target.id || order.currency!=='ARS')return false;
+  const amount=Number(order.total_amount);
+  if(!Number.isFinite(amount) || Math.round(amount*100)!==target.amountCents)return false;
+  const partialRefund=order.status_detail==='partially_refunded' || (Number(order.transactions?.payments?.[0]?.refunded_amount || 0)>0 && Number(order.transactions.payments[0].refunded_amount)<amount);
+  const reversed=order.status==='refunded' && !partialRefund;
+  if(reversed || order.status==='processed'){
+    const payment={id:orderId,status:reversed?'refunded':'approved',transaction_amount:amount,currency_id:'ARS',transaction_amount_refunded:reversed?amount:0,external_reference:target.id,metadata:{proveit_checkout:target.id},live_mode:target.paymentMode==='LIVE'};
+    await applyVerifiedPayment(target,payment);
+  }
+  return true;
+}
+async function expireExternal(row:any,now:string){
+  if(row.preferenceId)await mp('/checkout/preferences/'+encodeURIComponent(row.preferenceId),{expires:true,expiration_date_to:now},'PUT').catch(()=>{console.warn('preference_expiration_pending');});
+}
+async function applyVerifiedPayment(row:any,payment:any) {
   const now=new Date().toISOString();
   if(row.kind==='ENTRY'){await reconcileEntry(row,payment);return;}
   if(['refunded','charged_back'].includes(payment.status) && row.paymentId===String(payment.id)) {
@@ -104,7 +160,7 @@ export async function reconcilePayment(paymentId:string) {
     ]}));return;
   }
   if(payment.status!=='approved' || Number(payment.transaction_amount_refunded || 0)>0 || row.status==='REVERSED')return;
-  const expire=()=>mp('/checkout/preferences/'+encodeURIComponent(row.preferenceId),{expires:true,expiration_date_to:now},'PUT').catch(()=>{console.warn('preference_expiration_pending');});
+  const expire=()=>expireExternal(row,now);
   if(row.status==='APPROVED'){if(row.paymentId===String(payment.id))await expire();return;}
   if(row.deletedAt || await read('CLAIM_TABLE_NAME','deleted-account:'+row.createdBySub)) {await expire();return;}
   const payload=JSON.parse(row.payload);
@@ -119,13 +175,13 @@ export async function reconcilePayment(paymentId:string) {
   ]}));}
   catch(error) {if((error as Error).name!=='TransactionCanceledException' || (await read('PAYMENT_TABLE_NAME',row.id))?.status!=='APPROVED')throw error;}
   // Reduce la posibilidad de volver a pagar usando un enlace guardado.
-  // Si MP falla, una notificación repetida reintenta el vencimiento.
+  // Si el proveedor falla, la siguiente conciliación vuelve a intentarlo.
   await expire();
 }
 
 async function reconcileEntry(row:any,payment:any){
  const now=new Date().toISOString();
- const expire=()=>mp('/checkout/preferences/'+encodeURIComponent(row.preferenceId),{expires:true,expiration_date_to:now},'PUT').catch(()=>{});
+ const expire=()=>expireExternal(row,now);
  if((['refunded','charged_back'].includes(payment.status) || Number(payment.transaction_amount_refunded || 0)>0) && row.paymentId===String(payment.id)){
   if(row.status==='REVERSED')return;
   // El historial queda intacto, pero se bloquea el inicio o la decisión de un torneo impago.

@@ -65,16 +65,18 @@ const schema = a.schema({
   // Solicitudes de cobro privadas: sólo la cuenta que paga puede consultarlas.
   TournamentPayment: a.model({
     createdBySub:a.string().required(),tournamentName:a.string().required(),status:a.string().required(),
-    kind:a.string(),tournamentId:a.id(),participantProfileId:a.id(),rosterIndex:a.integer(),entryConfirmed:a.boolean(),
+    kind:a.string(),tournamentId:a.id(),participantProfileId:a.id(),rosterIndex:a.integer(),entryConfirmed:a.boolean(),payerMode:a.string(),participantAmountCents:a.integer(),
     amountCents:a.integer().required(),currency:a.string().required(),paymentMode:a.string().required(),
     payload:a.string(),checkoutUrl:a.string(),preferenceId:a.string(),collectorId:a.string(),paymentId:a.string(),
+    paymentProvider:a.string(),qrPayload:a.string(),paymentOrderId:a.string(),
     expiresAt:a.datetime().required(),leaseUntil:a.float(),lastCheckedAt:a.float(),deletedAt:a.datetime(),
-  }).authorization(allow=>[allow.ownerDefinedIn('createdBySub').identityClaim('sub').to(['read'])]),
-  BillingSettings: a.model({amountCents:a.integer().required(),enabled:a.boolean().required(),freeEntries:a.boolean()})
+  }).secondaryIndexes(index=>[index('paymentOrderId').name('byPaymentOrder').queryField('paymentsByOrder')])
+    .authorization(allow=>[allow.ownerDefinedIn('createdBySub').identityClaim('sub').to(['read'])]),
+  BillingSettings: a.model({amountCents:a.integer().required(),enabled:a.boolean().required(),freeEntries:a.boolean(),paymentProvider:a.string()})
     .authorization(allow=>[allow.authenticated().to(['read'])]),
-  TournamentFee: a.customType({amountCents:a.integer().required(),currency:a.string().required(),enabled:a.boolean().required(),mode:a.string().required(),canPay:a.boolean().required(),exempt:a.boolean(),exemptionSource:a.string(),standardAmountCents:a.integer(),participantAmountCents:a.integer(),freeEntries:a.boolean()}),
+  TournamentFee: a.customType({amountCents:a.integer().required(),currency:a.string().required(),enabled:a.boolean().required(),mode:a.string().required(),canPay:a.boolean().required(),exempt:a.boolean(),exemptionSource:a.string(),standardAmountCents:a.integer(),participantAmountCents:a.integer(),freeEntries:a.boolean(),creationCosts:a.integer().array(),paymentProvider:a.string().required(),mercadoPagoQrReady:a.boolean().required()}),
   getTournamentFee:a.query().returns(a.ref('TournamentFee')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
-  setTournamentFee:a.mutation().arguments({amountCents:a.integer().required(),enabled:a.boolean().required(),freeEntries:a.boolean()}).returns(a.ref('TournamentFee')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
+  setTournamentFee:a.mutation().arguments({amountCents:a.integer().required(),enabled:a.boolean().required(),freeEntries:a.boolean(),paymentProvider:a.string()}).returns(a.ref('TournamentFee')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
   prepareTournamentEntryPayment:a.mutation().arguments({invitationId:a.id().required(),acceptTerms:a.boolean().required(),termsVersion:a.integer().required(),acceptOrganizerDecision:a.boolean()}).returns(a.ref('TournamentPayment')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
   checkTournamentPayment:a.mutation().arguments({checkoutId:a.id().required()}).returns(a.ref('TournamentPayment')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
   // Las cuentas pueden consultar torneos. Sólo la función validada los escribe.
@@ -83,7 +85,7 @@ const schema = a.schema({
     activity: a.string().required(),
     format: a.string().required(),
     description: a.string(),
-    overview:a.string(),coverPath:a.string(),prizeImagePath:a.string(),participantLimit:a.integer(),prizeExpected:a.boolean(),entryFeeCents:a.integer(),entryPaymentStatuses:a.string().array(),
+    overview:a.string(),coverPath:a.string(),prizeImagePath:a.string(),participantLimit:a.integer(),prizeExpected:a.boolean(),entryFeeCents:a.integer(),entryPaymentStatuses:a.string().array(),creationCostCents:a.integer(),payerMode:a.string(),
     participantIds: a.string().required().array().required(),
     participantNames: a.string().required().array().required(),
     judgeIds: a.string().required().array().required(),
@@ -154,6 +156,7 @@ const schema = a.schema({
     .handler(a.handler.function(respondInvitation)),
   createClubTournament: a.mutation().arguments({
     tournamentId: a.id().required(),
+    payerMode:a.string(),
     arbitrationMode: a.string().required(),
     startsAt: a.datetime().required(),
     timeZone: a.string().required(),

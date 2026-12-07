@@ -30,10 +30,14 @@ export default function PaymentPage() {
       let checkoutUrl = null;
       if (result.checkoutUrl) {
         checkoutUrl = new URL(result.checkoutUrl);
-        if (checkoutUrl.protocol !== 'https:' || !['www.mercadopago.com.ar', 'sandbox.mercadopago.com.ar'].includes(checkoutUrl.hostname)) throw new Error('Dirección de pago inválida.');
+        const validMercadoPago=checkoutUrl.protocol==='https:' && ['www.mercadopago.com.ar','sandbox.mercadopago.com.ar'].includes(checkoutUrl.hostname);
+        if (!validMercadoPago) throw new Error('Dirección de pago inválida.');
       }
       setRow(result); setError('');
-      if (checkoutUrl) {
+      if (result.paymentProvider==='MERCADOPAGO_QR' && result.qrPayload) {
+        const qrData=result.qrPayload.startsWith('data:image/')?result.qrPayload:await QRCode.toDataURL(result.qrPayload,{width:260,margin:4,errorCorrectionLevel:'M',color:{dark:'#101310',light:'#ffffff'}});
+        setQr(qrData);
+      } else if (checkoutUrl && result.paymentProvider==='MERCADOPAGO') {
         const qrData = await QRCode.toDataURL(checkoutUrl.href, { width: 260, margin: 4, errorCorrectionLevel: 'M', color: { dark: '#101310', light: '#ffffff' } });
         setQr(qrData);
       } else setQr('');
@@ -73,13 +77,13 @@ export default function PaymentPage() {
       {error && <p className="react-payment-error" role="alert">{error}</p>}
       {!row ? <><h2>No pudimos consultar el pago</h2><p>Revisá la conexión o intentá nuevamente.</p></>
         : row.deletedAt ? <><h2>Solicitud eliminada</h2><p>No vuelvas a pagar este enlace. La eliminación no realiza reembolsos. Si ya pagaste, contactá al administrador.</p></>
-        : approved ? <><h2>{row.status === 'EXEMPT' ? 'Torneo creado sin cargo' : 'Pago confirmado'}</h2><p>{entry ? row.entryConfirmed ? 'Tu inscripción fue confirmada. No vuelvas a pagar este enlace.' : 'Tu pago está guardado. Entrá al torneo para revisar y aceptar las condiciones vigentes. Si fue cancelado, contactá al administrador; no vuelvas a pagar.' : 'Tu torneo ya está habilitado y las invitaciones fueron enviadas.'}</p><Link className="react-primary" to={`/torneo?id=${encodeURIComponent(tournamentId)}`}>Entrar a la sala de espera ↗</Link></>
+        : approved ? <><h2>{row.status === 'EXEMPT' ? 'Torneo creado sin cargo' : 'Pago confirmado'}</h2><p>{entry ? row.entryConfirmed ? 'Tu inscripción fue confirmada. No vuelvas a pagar este enlace.' : 'Tu pago está guardado. Entrá al torneo para revisar y aceptar las condiciones vigentes. Si fue cancelado, contactá al organizador; no vuelvas a pagar.' : row.status==='EXEMPT' && row.payerMode==='PARTICIPANTS' && row.participantAmountCents>0 ? `El torneo se publicó. Cada participante cubre ${money(row.participantAmountCents)} al aceptar la invitación.` : 'Tu torneo ya está habilitado y las invitaciones fueron enviadas.'}</p><Link className="react-primary" to={`/torneo?id=${encodeURIComponent(tournamentId)}`}>Entrar a la sala de espera ↗</Link></>
         : row?.status === 'REVERSED' ? <><h2>Pago revertido</h2><p>El cobro fue devuelto o recibió un contracargo. Contactá al administrador.</p></>
           : expired ? <><h2>El enlace de pago venció</h2><p>Si pagaste, usá «Consultar pago» para comprobar su acreditación antes de volver a pagar. Si no pagaste, volvé al torneo. Si el enlace no se puede renovar, contactá al administrador antes de volver a pagar.</p><Link to={`/torneo?id=${encodeURIComponent(tournamentId)}`}>Volver al torneo ↗</Link></>
-            : <><h2>Esperando tu pago</h2><p>{entry ? 'Tu lugar se confirma cuando Mercado Pago apruebe la inscripción. No hace falta enviar comprobantes.' : 'El torneo se habilita cuando Mercado Pago confirme el cobro. No hace falta enviar comprobantes.'}</p>
+            : <><h2>Esperando tu pago</h2><p>{entry ? row.paymentProvider==='MERCADOPAGO_QR' ? 'Tu lugar se confirma cuando Mercado Pago acredita el pago. No hace falta enviar comprobantes.' : 'Tu lugar se confirma cuando Mercado Pago apruebe la inscripción. No hace falta enviar comprobantes.' : row.paymentProvider==='MERCADOPAGO_QR' ? 'El torneo se habilita cuando Mercado Pago acredita el pago. No hace falta enviar comprobantes.' : 'El torneo se habilita cuando Mercado Pago confirme el cobro. No hace falta enviar comprobantes.'}</p>
               {entry ? <Link className="react-secondary" to={`/torneo?id=${encodeURIComponent(tournamentId)}`}>Volver al torneo</Link> : <button type="button" className="react-payment-danger" disabled={removing} onClick={() => void removeRequest()}>{removing ? 'Eliminando…' : 'Eliminar solicitud'}</button>}
-              {row?.checkoutUrl && <div className="react-payment-checkout"><a className="react-primary" href={row.checkoutUrl} rel="noopener noreferrer">{row.paymentMode === 'TEST' ? 'Abrir pago de prueba ↗' : 'Pagar con Mercado Pago ↗'}</a>{qr && <img className="react-payment-qr" src={qr} width="260" height="260" alt="QR para abrir este pago en Mercado Pago" />}<p>Desde otro dispositivo, escaneá el QR con la cámara para abrir el mismo checkout.</p></div>}
-              {!row?.checkoutUrl && <p>Preparando el enlace de pago. Consultá nuevamente en unos segundos.</p>}
+              {(row?.checkoutUrl || qr) && <div className="react-payment-checkout">{row?.checkoutUrl && <a className="react-primary" href={row.checkoutUrl} rel="noopener noreferrer">{row.paymentMode === 'TEST' ? 'Abrir pago de prueba ↗' : 'Pagar con Mercado Pago ↗'}</a>}{qr && <img className="react-payment-qr" src={qr} width="260" height="260" alt={row.paymentProvider==='MERCADOPAGO_QR'?'QR interoperable de Mercado Pago con el importe exacto':'QR para abrir este pago'} />}<p>{row.paymentProvider==='MERCADOPAGO_QR' ? 'Escaneá este QR con otra billetera virtual o app bancaria argentina. Si estás usando el mismo teléfono, necesitás mostrarlo en otra pantalla para escanearlo.' : 'Desde otro dispositivo, escaneá el QR con la cámara para abrir el mismo checkout.'}</p></div>}
+              {!row?.checkoutUrl && !qr && <p>Preparando el código QR o el enlace de pago. Consultá nuevamente en unos segundos.</p>}
               {row?.expiresAt && <small>Vence: {new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(row.expiresAt))}</small>}
             </>}
       <div className="react-payment-footer"><button type="button" onClick={() => void update(true)} disabled={checking}>{checking ? 'Consultando…' : 'Consultar pago ↻'}</button><Link to="/torneos">Volver a torneos</Link></div>

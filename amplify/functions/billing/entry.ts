@@ -1,5 +1,5 @@
 import {TransactWriteCommand} from '@aws-sdk/lib-dynamodb';
-import {db,read,table,mode,ensureCheckout} from './common';
+import {db,read,table,mode,fee,ensureCheckout} from './common';
 import {entryAmount,entryCheckoutId} from './entry-policy';
 import {assertActiveTournament,assertVerifiedPhone} from '../lifecycle';
 export async function prepareEntry(sub:string,args:any){
@@ -14,8 +14,9 @@ export async function prepareEntry(sub:string,args:any){
  await assertVerifiedPhone(sub);
  const id=entryCheckoutId(t.id,i.profileId),existing=await read('PAYMENT_TABLE_NAME',id);
  if(existing)return ensureCheckout(existing,sub);
+ const paymentProvider=(await fee()).paymentProvider;
  const now=new Date().toISOString(),request={id,kind:'ENTRY',tournamentId:t.id,participantProfileId:i.profileId,rosterIndex:i.rosterIndex,createdBySub:sub,tournamentName:t.name,status:'PENDING',amountCents:amount,currency:'ARS',paymentMode:mode(),
-  payload:JSON.stringify({invitationId:i.id,termsVersion:t.termsVersion || 0,acceptOrganizerDecision:noJudge}),expiresAt:new Date(Date.now()+30*60*1000).toISOString(),createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
+  paymentProvider,payload:JSON.stringify({invitationId:i.id,termsVersion:t.termsVersion || 0,acceptOrganizerDecision:noJudge}),expiresAt:new Date(Date.now()+30*60*1000).toISOString(),createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
  try{await db.send(new TransactWriteCommand({TransactItems:[
   {ConditionCheck:{TableName:table('CLAIM_TABLE_NAME'),Key:{id:'deleted-account:'+sub},ConditionExpression:'attribute_not_exists(id)'}},
   {ConditionCheck:{TableName:table('TOURNAMENT_TABLE_NAME'),Key:{id:t.id},ConditionExpression:'attribute_not_exists(deletedAt) AND attribute_not_exists(winnerProfileId) AND termsVersion=:tv',ExpressionAttributeValues:{':tv':t.termsVersion || 0}}},
