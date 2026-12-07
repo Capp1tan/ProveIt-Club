@@ -15,8 +15,16 @@ export async function mp(path: string, body?: any, method?:string, extraHeaders:
   const response=await fetch('https://api.mercadopago.com'+path,{method:method || (body?'POST':'GET'),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...extraHeaders},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(8000)});
   if(!response.ok) {
     // Nunca devolver respuestas del proveedor con datos privados o credenciales.
-    console.warn('mercadopago_api_error',{status:response.status,path:path.split('?')[0]});
-    throw new Error('Mercado Pago no pudo procesar la solicitud. Intentá nuevamente o contactá al organizador.');
+    const failure = await response.json().catch(() => null);
+    const code = failure?.code || failure?.errors?.[0]?.code;
+    console.warn('mercadopago_api_error',{
+      status:response.status,path:path.split('?')[0],
+      code:typeof code==='string' && /^[a-z0-9_]{1,80}$/i.test(code) ? code : undefined,
+    });
+    if(response.status===401 || response.status===403)throw new Error('Mercado Pago rechazó la autorización. Avisale a Administración para que revise la configuración de cobros.');
+    if(response.status===409)throw new Error('Mercado Pago no pudo retomar este intento de cobro. Esperá un momento y reintentá desde esta misma solicitud.');
+    if(response.status===400)throw new Error('Mercado Pago rechazó los datos del cobro. Avisale a Administración si el problema persiste.');
+    throw new Error('Mercado Pago no pudo responder al cobro. Probá nuevamente en unos instantes.');
   }
   return response.json();
 }
@@ -63,14 +71,15 @@ export async function ensureCheckout(row:any,sub:string) {
     if(provider==='MERCADOPAGO_QR') {
       const posId=process.env.MERCADOPAGO_QR_POS_ID;
       if(!posId)throw new Error('El QR de Mercado Pago todavía no está configurado.');
-      const seconds=Math.max(30,Math.min(3600,Math.floor((Date.parse(row.expiresAt)-Date.now())/1000)));
+      // La duración forma parte del cuerpo y debe coincidir en cada reintento.
+      const seconds=Math.max(30,Math.min(900,Math.floor((Date.parse(row.expiresAt)-Date.parse(row.createdAt))/1000)));
       const duration=`PT${Math.floor(seconds/60)}M${seconds%60}S`;
       const title=row.kind==='ENTRY'?'Inscripción a '+row.tournamentName:'Creación de '+row.tournamentName;
       const order=await mp('/v1/orders',{
         type:'qr',total_amount:(row.amountCents/100).toFixed(2),description:`ProveIt Club - ${title}`.slice(0,150),external_reference:row.id,expiration_time:duration,
         config:{qr:{external_pos_id:posId,mode:'dynamic'}},transactions:{payments:[{amount:(row.amountCents/100).toFixed(2)}]},
-        items:[{title:title.slice(0,150),unit_price:(row.amountCents/100).toFixed(2),quantity:1,unit_measure:'unit',external_code:row.id}],
-      },'POST',{'X-Idempotency-Key':row.id});
+        items:[{title:title.slice(0,150),unit_price:(row.amountCents/100).toFixed(2),quantity:1,unit_measure:'unit'}],
+      },'POST',{'X-Idempotency-Key':`qr-v2-${row.id}`});
       const amount=Number(order?.total_amount),currency=order?.currency || order?.currency_id;
       const qrPayload=typeof order?.type_response?.qr_data==='string'?order.type_response.qr_data:'';
       if(!order?.id || order.external_reference!==row.id || !Number.isFinite(amount) || Math.round(amount*100)!==row.amountCents || currency!=='ARS' || typeof qrPayload!=='string' || !qrPayload || qrPayload.length>12000)throw new Error('Mercado Pago no devolvió una orden QR válida. Revisá la sucursal y caja virtual configuradas.');

@@ -33,10 +33,69 @@ async function adminRequest(action, args = {}) {
 function RecordJson({ value }) { return <details className="react-admin-json"><summary>Ver registro completo</summary><pre>{JSON.stringify(value, null, 2)}</pre></details>; }
 
 function BillingManager() {
-  const [config, setConfig] = useState(null); const [enabled, setEnabled] = useState(false); const [free, setFree] = useState(false); const [provider, setProvider] = useState('MERCADOPAGO'); const [busy, setBusy] = useState(true); const [message, setMessage] = useState('');
-  useEffect(() => { let alive = true; void tournamentFee().then((value) => { if (alive) { setConfig(value); setEnabled(value.enabled); setFree(value.freeEntries === true); setProvider(value.paymentProvider || 'MERCADOPAGO'); } }).catch((e) => { if (alive) setMessage(e.message); }).finally(() => { if (alive) setBusy(false); }); return () => { alive = false; }; }, []);
-  async function save(event) { event.preventDefault(); setBusy(true); setMessage('Guardando…'); try { const saved = await setTournamentFee(50_000, enabled, free, provider); setConfig(saved); setFree(saved.freeEntries === true); setProvider(saved.paymentProvider || provider); setMessage(saved.freeEntries ? 'Modo gratuito activo para los torneos nuevos. El proveedor queda preparado para cuando habilites cobros.' : `Precios activos: creación $1.000 / $2.000 / $5.000 según cupo; mínimo por jugador $500 · ${saved.paymentProvider === 'MERCADOPAGO_QR' ? 'QR interoperable de Mercado Pago' : 'Mercado Pago Checkout'}.`); } catch (e) { setMessage(e.message); } finally { setBusy(false); } }
-  return <section className="react-admin-card"><h2>Precios de torneos</h2><p>El costo fijo de creación depende del cupo: hasta 10 participantes, $1.000; de 11 a 20, $2.000; de 21 a 64, $5.000. El organizador puede pagarlo completo o repartirlo, con un mínimo de $500 por participante. Las condiciones se fijan al crear cada torneo.</p><form onSubmit={save} className="react-admin-form"><label>Proveedor de cobro<select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="MERCADOPAGO">Mercado Pago Checkout</option><option value="MERCADOPAGO_QR" disabled={!config?.mercadoPagoQrReady}>Mercado Pago · QR interoperable{config?.mercadoPagoQrReady ? '' : ' (pendiente de configurar)'}</option></select></label><small>{provider === 'MERCADOPAGO_QR' ? 'Genera un QR dinámico con importe exacto para escanear desde otra billetera o app bancaria. Requiere el ID de una caja (POS); estamos confirmando con Mercado Pago cómo registrarlo para cobros online sin local propio.' : 'Abre el checkout de Mercado Pago. El QR de este checkout no es el QR interoperable de transferencia.'}</small><label className="react-admin-check"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} /> Mantener gratuitos los torneos nuevos</label><small>Al desactivar el modo gratuito se aplican los importes indicados. Los torneos existentes conservan sus condiciones.</small><label className="react-admin-check"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Permitir crear nuevos torneos</label><button className="react-admin-primary" disabled={busy}>Guardar configuración</button></form><p role="status">{busy && !config ? 'Cargando configuración…' : message || (config ? 'Configuración actual cargada.' : '')}</p></section>;
+  const [config, setConfig] = useState(null);
+  const [enabled, setEnabled] = useState(false);
+  const [free, setFree] = useState(false);
+  const [provider, setProvider] = useState('MERCADOPAGO');
+  const [minimum, setMinimum] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    void tournamentFee().then((value) => {
+      if (!alive) return;
+      setConfig(value);
+      setEnabled(value.enabled);
+      setFree(value.freeEntries === true);
+      setProvider(value.paymentProvider || 'MERCADOPAGO');
+      setMinimum(String((value.standardAmountCents ?? 50_000) / 100));
+    }).catch((error) => { if (alive) setMessage(error.message); })
+      .finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+  }, []);
+
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('Guardando...');
+    try {
+      const saved = await setTournamentFee(Math.round(Number(minimum) * 100), enabled, free, provider);
+      setConfig(saved);
+      setFree(saved.freeEntries === true);
+      setProvider(saved.paymentProvider || provider);
+      setMinimum(String(saved.standardAmountCents / 100));
+      setMessage(saved.freeEntries
+        ? `Configuración guardada. Los torneos nuevos siguen siendo gratuitos. Mínimo guardado: ${money(saved.standardAmountCents)}.`
+        : `Configuración guardada. Mínimo por participante: ${money(saved.standardAmountCents)}.`);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="react-admin-card">
+    <h2>Precios de torneos</h2>
+    <p>El costo de creación es de $1.000 hasta 10 participantes, $2.000 hasta 20 y $5.000 desde 21. Si el organizador reparte el costo, cada participante paga por lo menos el mínimo que configures abajo.</p>
+    <form onSubmit={save} className="react-admin-form">
+      <label>Mínimo de inscripción por participante (ARS)
+        <input type="number" min="500" max="1000000" step="0.01" required value={minimum} disabled={busy || !config} onChange={(event) => setMinimum(event.target.value)} />
+      </label>
+      <label>Proveedor de cobro
+        <select value={provider} onChange={(event) => setProvider(event.target.value)}>
+          <option value="MERCADOPAGO">Mercado Pago Checkout</option>
+          <option value="MERCADOPAGO_QR" disabled={!config?.mercadoPagoQrReady}>Mercado Pago · QR interoperable{config?.mercadoPagoQrReady ? '' : ' (pendiente de configurar)'}</option>
+        </select>
+      </label>
+      {provider === 'MERCADOPAGO_QR' && <small>Genera un QR por el importe exacto para escanear desde una billetera o app bancaria compatible.</small>}
+      <label className="react-admin-check"><input type="checkbox" checked={free} onChange={(event) => setFree(event.target.checked)} /> Mantener gratuitos los torneos nuevos</label>
+      <small>Los cambios se aplican a torneos nuevos. Podés guardar el mínimo aunque el modo gratuito esté activo.</small>
+      <label className="react-admin-check"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Permitir crear nuevos torneos</label>
+      <button className="react-admin-primary" disabled={busy || !config}>Guardar configuración</button>
+    </form>
+    <p role="status">{busy && !config ? 'Cargando configuración...' : message || (config ? 'Configuración actual cargada.' : '')}</p>
+  </section>;
 }
 
 function BadgeManager() {

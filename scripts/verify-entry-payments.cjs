@@ -122,11 +122,11 @@ const expect=(value,expected)=>{assert.deepEqual(value,expected);checks++;};
  // Gratuidad global: sólo el administrador puede activarla; no se abre MP.
  const {handler:billing}=require('../amplify/functions/billing/handler.ts');put('CLAIM_TABLE_NAME',{id:'creator',accountSub:'organizer'});
  await assert.rejects(()=>billing({fieldName:'setTournamentFee',identity:{sub:subs[0]},arguments:{amountCents:50000,enabled:true,freeEntries:true}}),/Sólo/);checks++;
- const free=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:true}});expect(free.freeEntries,true);expect(free.participantAmountCents,0);expect(free.standardAmountCents,50000);
+ const free=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:true}});expect(free.freeEntries,true);expect(free.participantAmountCents,0);expect(free.standardAmountCents,70000);
  const freeId='ffffffff-ffff-4fff-8fff-ffffffffffff',beforeFree=calls.length;await create({identity:{sub:'organizer'},arguments:{...args,tournamentId:freeId}});expect(read('TOURNAMENT_TABLE_NAME',freeId).entryFeeCents,0);
  for(let i=0;i<2;i++)await respond({identity:{sub:subs[i]},arguments:{invitationId:freeId+':'+i,accept:true,acceptTerms:true,termsVersion:1,acceptOrganizerDecision:true}});
  expect(read('TOURNAMENT_TABLE_NAME',freeId).rosterStatuses,['ACCEPTED','ACCEPTED']);expect(calls.length,beforeFree);expect(allEntriesPaid(read('TOURNAMENT_TABLE_NAME',freeId)),true);
- const paidAgain=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:false}});expect(paidAgain.participantAmountCents,50000);expect(read('TOURNAMENT_TABLE_NAME',freeId).entryFeeCents,0);expect(read('TOURNAMENT_TABLE_NAME',tid).entryFeeCents,50000);
+ const paidAgain=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:false}});expect(paidAgain.participantAmountCents,70000);expect(read('TOURNAMENT_TABLE_NAME',freeId).entryFeeCents,0);expect(read('TOURNAMENT_TABLE_NAME',tid).entryFeeCents,50000);
  const preserve=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:true}});expect(preserve.freeEntries,true);
  await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true}});expect(read('BILLING_SETTINGS_TABLE_NAME','participation').freeEntries,true);
  process.env.MERCADOPAGO_MODE='test';await require('../amplify/functions/billing/common.ts').assertBillingAccess(subs[0]);checks++;process.env.MERCADOPAGO_MODE='live';
