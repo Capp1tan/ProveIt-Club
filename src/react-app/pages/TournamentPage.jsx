@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
-import { configureAmplify, getCurrentUser, avatarUrl } from '../../auth-client.js';
+import { configureAmplify, getCurrentUser } from '../../auth-client.js';
 import { communityAction } from '../../community-api.js';
 import { getClubTournament, registeredProfiles, pendingRoomInvitations, watchTournamentLobby, ensureClubTournamentDraw, recordClubDuelResult } from '../../tournaments-api.js';
 import { loadBadges, badgeElements, initializeAccess } from '../../badges.js';
 import { createRealLobby } from '../../tournament-real-lobby.js';
 import { attendancePanel, drawAudit, animateDraw, animateWinner, cancelDrawReveal } from '../../tournament-competition.js';
+import { bracketAvatar, bracketTeamMembers } from '../../bracket-person.js';
 import { drawBoard } from '../../tournament-bracket.js';
 import { renderTournamentPreview } from '../../tournament-preview.js';
 import { judgePanel, judgeComments } from '../../judge-ui.js';
@@ -27,11 +28,13 @@ const owner = (profile) => profile?.owner?.split('::')[0] || '';
 function playerLink(id, name, profiles) {
   const profile = profiles.get(id); const link = node('a', '', 'participant-trigger');
   link.href = `/perfil/${encodeURIComponent(id)}`; link.setAttribute('aria-label', `Ver perfil de ${name}`);
-  const avatar = node('span', Array.from(name.trim())[0]?.toUpperCase() || '?', 'person-avatar participant-avatar');
-  if (profile?.avatarPath) void avatarUrl(profile.avatarPath, { profileId: id }).then((url) => { if (url && avatar.isConnected) { const image = node('img'); image.src = url; image.alt = ''; image.loading = 'lazy'; avatar.replaceChildren(image); } }).catch(() => {});
+  const avatar = bracketAvatar({ id, name, avatarPath: profile?.avatarPath });
+  const identity = node('span', '', 'bracket-player-copy');
   const nameLine = node('span', '', 'participant-name-line'); nameLine.append(node('span', name, 'participant-name'));
   const badges = badgeElements(owner(profile)); const verified = badges.querySelector('[data-code="VERIFIED"]'); if (verified) { nameLine.append(verified.cloneNode(true)); verified.remove(); }
-  link.append(avatar, nameLine, badges); return link;
+  identity.append(nameLine, badges);
+  link.classList.add('bracket-player-entry');
+  link.append(avatar, identity); return link;
 }
 
 function canDecideResult(t, profiles, user) {
@@ -243,12 +246,15 @@ export default function TournamentPage() {
         const stage = node('section', '', 'tournament-bracket-stage react-bracket-stage'), heading = node('header', '', 'bracket-stage-heading');
         let tournamentTeams = []; try { tournamentTeams = JSON.parse(t.teams || '[]'); } catch {}
         const teamsById = new Map(tournamentTeams.map((team) => [team.id, team]));
+        const competitor = (id) => {
+          const profile = profiles.get(id);
+          return { id, name: profile?.nickname || t.participantNames[t.participantIds.indexOf(id)] || 'Integrante', avatarPath: profile?.avatarPath };
+        };
         const teamButton = (profileId, name) => {
           const team = teamsById.get(profileId);
           if (!team) return peopleButton(profileId, name);
-          const item = node('div', '', 'participant-trigger participant-team-entry');
-          item.append(node('span', name, 'participant-name'));
-          item.append(node('small', team.memberIds.map((memberId) => profiles.get(memberId)?.nickname || t.participantNames[t.participantIds.indexOf(memberId)] || 'Integrante').join(' · '), 'participant-team-members'));
+          const item = node('div', '', 'bracket-team');
+          item.append(node('strong', name), bracketTeamMembers(team.memberIds.map(competitor)));
           return item;
         };
         const formatLabel = tournamentTeams.length ? `${format?.name || t.format} · ${tournamentTeams[0].memberIds.length}v${tournamentTeams[0].memberIds.length} · ${tournamentTeams.length} equipos` : format?.name;
@@ -282,7 +288,9 @@ export default function TournamentPage() {
         } else {
           const preview = node('div', '', 'bracket-stage-preview'); preview.append(node('h3', hasManualDraw(t) ? 'Llave elegida' : 'Llave por sortear'));
           const model = node('div');
-          const competitors = teamsById.size ? [...teamsById.values()].map(({id,name}) => ({id,name})) : t.participantIds.map((id, i) => ({id, name: t.participantNames[i]}));
+          const competitors = teamsById.size
+            ? tournamentTeams.map(({ id, name, memberIds }) => ({ id, name, members: memberIds.map(competitor) }))
+            : t.participantIds.map(competitor);
           const manualOrder = competitionState(t).manualOrder;
           const ordered = manualOrder ? manualOrder.map(id => competitors.find(item => item.id === id)).filter(Boolean) : competitors;
           const dispose = renderTournamentPreview(model, { format: t.format, count: competitors.length, players:ordered, awaitingDraw: !manualOrder, manual:Boolean(manualOrder) }); boardCleanup = dispose; preview.append(model); stage.append(preview); if (lobby.childElementCount) container.append(lobby); container.append(stage);

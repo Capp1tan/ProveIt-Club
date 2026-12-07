@@ -1,4 +1,5 @@
 import { buildBracket } from '../shared/tournament-bracket.ts';
+import { bracketAvatar, bracketTeamMembers } from './bracket-person.js';
 import { drawBoard } from './tournament-bracket.js';
 
 const cleanups = new WeakMap();
@@ -32,12 +33,10 @@ export function renderTournamentPreview(root, {
     const canMove = interactive && player && (format === 'ROUND_ROBIN' || firstRound.has(matchId));
     const details = document.createElement(canMove ? 'button' : 'span');
     details.className = 'bracket-preview-player';
-    details.textContent = name;
-    if (player?.members?.length) {
-      const members = document.createElement('small');
-      members.textContent = player.members.join(' · ');
-      details.append(members);
-    }
+    const nickname = document.createElement('span');
+    nickname.textContent = name;
+    if (player && !player.vacant && !player.members) details.append(bracketAvatar(player));
+    details.append(nickname);
     if (canMove) {
       details.type = 'button';
       details.dataset.previewCompetitor = id;
@@ -64,7 +63,11 @@ export function renderTournamentPreview(root, {
         draggedId = undefined;
       });
     }
-    return details;
+    if (!player?.members?.length) return details;
+    const team = document.createElement('div');
+    team.className = 'bracket-team';
+    team.append(details, bracketTeamMembers(player.members));
+    return team;
   };
 
   if (manual) {

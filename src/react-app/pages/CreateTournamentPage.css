@@ -132,12 +132,12 @@ html[data-theme="light"] .react-create-footer>a,html[data-theme="light"] .react-
 }
 .tournament-preview .draw-board { min-width: 0; max-width: 100%; }
 .tournament-preview .draw-canvas { gap: 22px; }
-.tournament-preview .draw-round { flex-basis: clamp(142px, 12vw, 185px); }
+.tournament-preview .draw-round { flex-basis: clamp(174px, 15vw, 226px); }
 .tournament-preview .round-matches { gap: 14px; }
 .tournament-preview .draw-match > .draw-player { height: auto; min-height: 48px; overflow-wrap: anywhere; }
 .tournament-preview .draw-board[data-format="ROUND_ROBIN"] .draw-canvas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr));
   min-width: 0;
   width: 100%;
 }
@@ -155,8 +155,7 @@ html[data-theme="light"] .react-create-bracket .draw-duel-match { background: tr
 .tournament-preview .draw-canvas-duel .draw-duel-match > .draw-versus { background: transparent; border: 0; padding: 0; }
 .draw-duel-winner-round .draw-match > h3 { margin: 0 0 6px; text-align: center; }
 .tournament-preview .draw-duel-winner-round .draw-placeholder { justify-content: center; }
-.bracket-preview-player { display: block; padding: 4px 0; min-width: 0; overflow-wrap: anywhere; }
-.bracket-preview-player small { display: block; padding-top: 3px; color: var(--site-muted); }
+.bracket-preview-player { padding: 4px 0; }
 button.bracket-preview-player {
   width: 100%;
   padding: 6px;

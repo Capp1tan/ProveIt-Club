@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { homeActivity, latestChampion } from '../../../shared/home-activity.ts';
@@ -15,6 +15,12 @@ const slides = [
   { src: '/carousel/padel-1600.webp', alt: 'Amigos jugando pádel en una cancha techada.' },
   { src: '/carousel/shooter-1600.webp', alt: 'Una persona jugando un shooter desde su casa.' },
   { src: '/carousel/cartas-1600.webp', alt: 'Amigos jugando a las cartas junto a un mate.' },
+  {
+    src: '/carousel/llave-demostracion.mp4',
+    poster: '/carousel/llave-demostracion.webp',
+    alt: 'Llave de ejemplo: Alma y Nico pasan a la final y Alma gana el torneo.',
+    duration: 8_300,
+  },
 ];
 const leagues = [
   { name: 'Principiante', detail: 'Desde 25 PP · 3 divisiones', emblem: leagueEmblem(0) },
@@ -22,6 +28,23 @@ const leagues = [
   { name: 'Maestro', detail: 'Desde 1.000 PP · 3 divisiones', emblem: leagueEmblem(2) },
   { name: 'Élite', detail: 'Desde 6.000 PP · acceso muy difícil', emblem: leagueEmblem(3) },
 ];
+
+function BracketSlide({ clip, active, play }) {
+  const video = useRef(null);
+  useEffect(() => {
+    const player = video.current;
+    if (!active) {
+      player.pause();
+      if (player.currentTime) player.currentTime = 0;
+    } else if (play) {
+      void player.play().catch(() => {});
+    } else {
+      player.pause();
+    }
+  }, [active, play]);
+
+  return <video ref={video} className={active ? 'is-active' : ''} src={clip.src} poster={clip.poster} muted playsInline preload="none" />;
+}
 
 function Trophy() {
   return <span className="react-trophy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v7a4 4 0 0 1-8 0ZM8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4M12 14v6m-5 1h10" /></svg></span>;
@@ -44,7 +67,7 @@ export default function HomePage() {
   const [galleryPhotos, setGalleryPhotos] = useState([]);
   const [activeGalleryPhoto, setActiveGalleryPhoto] = useState(null);
   const [paused, setPaused] = useState(false);
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(() => !document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const activities = useMemo(() => homeActivity(rows), [rows]);
   const champion = useMemo(() => latestChampion(rows), [rows]);
@@ -112,7 +135,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (paused || !visible || reducedMotion) return undefined;
-    const timer = window.setTimeout(() => setSlide((current) => (current + 1) % slides.length), 4000);
+    const timer = window.setTimeout(() => setSlide((current) => (current + 1) % slides.length), slides[slide].duration ?? 4000);
     return () => clearTimeout(timer);
   }, [slide, paused, visible, reducedMotion]);
 
@@ -149,7 +172,9 @@ export default function HomePage() {
     <main className="react-home">
       <section className="react-hero" aria-label="Desafíos entre amigos" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}>
         <div className="react-hero-images" aria-hidden="true">
-          {slides.map((item, index) => <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" fetchPriority={index === 0 ? 'high' : 'auto'} loading={index === 0 ? 'eager' : 'lazy'} />)}
+          {slides.map((item, index) => item.poster
+            ? <BracketSlide key={item.src} clip={item} active={index === slide} play={visible && !reducedMotion} />
+            : <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" fetchPriority={index === 0 ? 'high' : 'auto'} loading={index === 0 ? 'eager' : 'lazy'} />)}
         </div>
         <div className="react-hero-copy">
           <p className="react-eyebrow">PROVEIT CLUB · DESAFÍOS ENTRE AMIGOS</p>

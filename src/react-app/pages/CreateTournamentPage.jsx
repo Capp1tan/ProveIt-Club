@@ -92,10 +92,10 @@ export default function CreateTournamentPage() {
   const manualSupported = !['FREE_FOR_ALL', 'SWISS'].includes(selectedFormat);
   const manual = manualSupported && pairingMode === 'MANUAL';
   const previewPlayers = useMemo(() => {
-    const people = new Map(selectedPeople.map((person) => [person.id, person.nickname]));
+    const people = new Map(selectedPeople.map((person) => [person.id, person]));
     const competitors = teamMode
-      ? teamRoster.map((team, index) => ({ id: `team-${index}`, name: team.name, members: team.members.map((person) => person.nickname) }))
-      : participants.map((id, index) => ({ id, name: people.get(id) || `Invitado ${index + 1}` }));
+      ? teamRoster.map((team, index) => ({ id: `team-${index}`, name: team.name, members: team.members.map(({ id, nickname, avatarPath }) => ({ id, name: nickname, avatarPath })) }))
+      : participants.map((id, index) => ({ id, name: people.get(id)?.nickname || `Invitado ${index + 1}`, avatarPath: people.get(id)?.avatarPath }));
     if (!manual) return competitors;
     const byId = new Map(competitors.map((competitor) => [competitor.id, competitor]));
     const slots = Array.from({ length: competitionCount }, (_, index) => byId.get(manualSlots[index]));

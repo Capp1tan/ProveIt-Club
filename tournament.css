@@ -190,5 +190,36 @@ html[data-theme] body.proveit-theme #tournamentDraw .draw-match{background:trans
 .tournament-preview .draw-canvas{gap:clamp(14px,1.6vw,20px)}
 .tournament-preview .draw-round{flex:0 0 clamp(184px,16vw,205px);min-width:0}
 @media(max-width:700px){#tournamentDraw .draw-canvas,.tournament-preview .draw-canvas{gap:16px}#tournamentDraw .draw-round,.tournament-preview .draw-round{flex-basis:clamp(184px,48vw,205px)}}
-#tournamentDraw .participant-team-entry{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:24px 20px;align-content:center;gap:2px;cursor:inherit}
-#tournamentDraw .participant-team-members{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--site-muted);font-size:10px;line-height:1.4}
+
+.bracket-avatar {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 46px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--site-line);
+  border-radius: 10px;
+  color: var(--site-text);
+  background: var(--site-tint);
+  font-weight: 700;
+}
+.bracket-avatar img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--site-tint);
+}
+.bracket-team { display: grid; flex: 1; gap: 8px; min-width: 0; width: 100%; padding-block: 5px; }
+.bracket-team-members { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.bracket-team-members li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.bracket-team-members .bracket-avatar { width: 34px; border-radius: 8px; }
+.tournament-preview .bracket-preview-player { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.tournament-preview .draw-player:has(.bracket-avatar) { height: auto; min-height: 66px; padding-block: 6px; }
+.tournament-preview .draw-canvas-duel .bracket-avatar { width: clamp(30px, 8vw, 46px); }
+.tournament-preview .draw-canvas-duel .bracket-team-members .bracket-avatar { width: clamp(26px, 6vw, 34px); }
