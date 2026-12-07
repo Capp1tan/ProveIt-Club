@@ -173,7 +173,7 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   object-position: center;
   --clip-top: max(0%, calc(50% - 30cqw));
   --clip-bottom: min(100%, calc(50% + 30cqw));
-  --clip-mask: linear-gradient(90deg, transparent 2%, #000 32%),
+  --clip-mask: linear-gradient(90deg, transparent 2%, #000 26%),
     linear-gradient(180deg, transparent var(--clip-top), #000 calc(var(--clip-top) + 9%), #000 calc(var(--clip-bottom) - 9%), transparent var(--clip-bottom));
   -webkit-mask-image: var(--clip-mask);
   mask-image: var(--clip-mask);
