@@ -12,15 +12,16 @@ import WinnerGallery from '../components/WinnerGallery.jsx';
 import './HomePage.css';
 
 const slides = [
-  { src: '/carousel/padel-1600.webp', alt: 'Amigos jugando pádel en una cancha techada.' },
-  { src: '/carousel/shooter-1600.webp', alt: 'Una persona jugando un shooter desde su casa.' },
-  { src: '/carousel/cartas-1600.webp', alt: 'Amigos jugando a las cartas junto a un mate.' },
   {
     poster: '/carousel/llave-demostracion.webp',
     alt: 'Llave de ejemplo: Alma y Nico pasan a la final y Alma gana el torneo.',
-    duration: 8_300,
   },
+  { src: '/carousel/padel-1600.webp', alt: 'Amigos jugando pádel en una cancha techada.' },
+  { src: '/carousel/shooter-1600.webp', alt: 'Una persona jugando un shooter desde su casa.' },
+  { src: '/carousel/cartas-1600.webp', alt: 'Amigos jugando a las cartas junto a un mate.' },
 ];
+const PHOTO_DURATION = 2_700;
+const CLIP_FALLBACK = 16_000;
 const leagues = [
   { name: 'Principiante', detail: 'Desde 25 PP · 3 divisiones', emblem: leagueEmblem(0) },
   { name: 'Ascendente', detail: 'Desde 200 PP · 3 divisiones', emblem: leagueEmblem(1) },
@@ -28,18 +29,20 @@ const leagues = [
   { name: 'Élite', detail: 'Desde 6.000 PP · acceso muy difícil', emblem: leagueEmblem(3) },
 ];
 
-function BracketSlide({ clip, active, preload, play }) {
+function BracketSlide({ clip, active, preload, play, replay, onFinish }) {
   const video = useRef(null);
   const [source, setSource] = useState();
 
   useEffect(() => {
-    if (!preload || !play || source) return;
+    if (!preload || source) return;
     let alive = true;
     void import('../media/llave-demostracion.mp4?inline').then(({ default: url }) => {
       if (alive) setSource(url);
     }).catch(() => {});
     return () => { alive = false; };
-  }, [preload, play, source]);
+  }, [preload, source]);
+
+  useEffect(() => { video.current.currentTime = 0; }, [replay]);
 
   useEffect(() => {
     const player = video.current;
@@ -47,13 +50,14 @@ function BracketSlide({ clip, active, preload, play }) {
       player.pause();
       if (player.currentTime) player.currentTime = 0;
     } else if (play && source) {
+      player.playbackRate = 1.2;
       void player.play().catch(() => {});
     } else {
       player.pause();
     }
-  }, [active, play, source]);
+  }, [active, play, source, replay]);
 
-  return <video ref={video} className={active ? 'is-active' : ''} src={source} poster={clip.poster} muted playsInline preload="none" />;
+  return <video ref={video} className={active ? 'is-active' : ''} src={source} poster={clip.poster} muted playsInline preload="none" onEnded={onFinish} onError={play ? onFinish : undefined} />;
 }
 
 function Trophy() {
@@ -77,8 +81,28 @@ export default function HomePage() {
   const [galleryPhotos, setGalleryPhotos] = useState([]);
   const [activeGalleryPhoto, setActiveGalleryPhoto] = useState(null);
   const [paused, setPaused] = useState(false);
+  const [replay, setReplay] = useState(0);
+  const [revealed, setRevealed] = useState(() => !document.documentElement.hasAttribute('data-app-loading'));
   const [visible, setVisible] = useState(() => !document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const clipActive = slide === 0;
+  const canRotate = revealed && visible && !paused && (!reducedMotion || (clipActive && replay > 0));
+  const finishClip = useCallback(() => {
+    setSlide((current) => current === 0 ? 1 : current);
+    setReplay(0);
+  }, []);
+
+  const moveSlide = useCallback((direction) => {
+    setReplay(0);
+    setSlide((current) => (current + direction + slides.length) % slides.length);
+  }, []);
+
+  const replayClip = () => {
+    setReplay((value) => value + 1);
+    setSlide(0);
+    setPaused(false);
+  };
+
   const activities = useMemo(() => homeActivity(rows), [rows]);
   const champion = useMemo(() => latestChampion(rows), [rows]);
   const syncGalleryPhoto = useCallback((photo) => setActiveGalleryPhoto(photo), []);
@@ -144,10 +168,23 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (paused || !visible || reducedMotion) return undefined;
-    const timer = window.setTimeout(() => setSlide((current) => (current + 1) % slides.length), slides[slide].duration ?? 4000);
-    return () => clearTimeout(timer);
-  }, [slide, paused, visible, reducedMotion]);
+    if (revealed) return undefined;
+    const root = document.documentElement;
+    const ready = () => {
+      if (!root.hasAttribute('data-app-loading')) setRevealed(true);
+    };
+    const observer = new MutationObserver(ready);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-app-loading'] });
+    ready();
+    return () => observer.disconnect();
+  }, [revealed]);
+
+  useEffect(() => {
+    if (!canRotate) return undefined;
+    const advance = clipActive ? finishClip : () => moveSlide(1);
+    const timer = window.setTimeout(advance, clipActive ? CLIP_FALLBACK : PHOTO_DURATION);
+    return () => window.clearTimeout(timer);
+  }, [slide, clipActive, canRotate, replay, finishClip, moveSlide]);
 
   useEffect(() => {
     if (status !== 'signed-in') {
@@ -180,19 +217,31 @@ export default function HomePage() {
 
   return (
     <main className="react-home">
-      <section className="react-hero" aria-label="Desafíos entre amigos" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}>
+      <section className="react-hero" aria-label="Desafíos entre amigos">
         <div className="react-hero-images" aria-hidden="true">
           {slides.map((item, index) => item.poster
-            ? <BracketSlide key={item.poster} clip={item} active={index === slide} preload={index === slide || index === slide + 1} play={visible && !reducedMotion} />
-            : <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" fetchPriority={index === 0 ? 'high' : 'auto'} loading={index === 0 ? 'eager' : 'lazy'} />)}
+            ? <BracketSlide key={item.poster} clip={item} active={clipActive} preload={!reducedMotion || replay > 0} play={clipActive && canRotate} replay={replay} onFinish={finishClip} />
+            : <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" loading="lazy" />)}
         </div>
         <div className="react-hero-copy">
           <p className="react-eyebrow">PROVEIT CLUB · DESAFÍOS ENTRE AMIGOS</p>
           <h1>Decirlo es fácil,<br /><span>demostralo.</span></h1>
           <p>Poné las reglas, invitá a tus rivales y armá el desafío.</p>
-          <Link className="react-primary" to="/crear-torneo">Crear torneo <span aria-hidden="true">↗</span></Link>
+          <div className="react-hero-actions">
+            <Link className="react-primary" to="/crear-torneo">Crear torneo <span aria-hidden="true">↗</span></Link>
+            <button className="react-secondary" type="button" onClick={replayClip}>Ver el video</button>
+            {(!reducedMotion || (clipActive && replay > 0)) && (
+              <button className="react-hero-pause" type="button" onClick={() => setPaused((value) => !value)}>
+                {paused ? 'Reanudar carrusel' : 'Pausar carrusel'}
+              </button>
+            )}
+          </div>
+          <div className="react-hero-carousel-controls" role="group" aria-label="Diapositivas del carrusel">
+            <button type="button" aria-label="Anterior" onClick={() => moveSlide(-1)}>‹</button>
+            <button type="button" aria-label="Siguiente" onClick={() => moveSlide(1)}>›</button>
+          </div>
         </div>
-        <span className="react-sr-only" role="status" aria-live="polite">{slides[slide].alt}</span>
+        <span className="react-sr-only" aria-live={canRotate ? 'off' : 'polite'}>{slides[slide].alt}</span>
       </section>
 
       <section className="react-community" aria-label="Actividad y campeones del club">
