@@ -68,7 +68,7 @@ const schema = a.schema({
     kind:a.string(),tournamentId:a.id(),participantProfileId:a.id(),rosterIndex:a.integer(),entryConfirmed:a.boolean(),payerMode:a.string(),participantAmountCents:a.integer(),
     amountCents:a.integer().required(),currency:a.string().required(),paymentMode:a.string().required(),
     payload:a.string(),checkoutUrl:a.string(),preferenceId:a.string(),collectorId:a.string(),paymentId:a.string(),
-    paymentProvider:a.string(),qrPayload:a.string(),paymentOrderId:a.string(),
+    paymentProvider:a.string(),qrPayload:a.string(),paymentOrderId:a.string(),qrExpiresAt:a.datetime(),qrExternalReference:a.string(),
     expiresAt:a.datetime().required(),leaseUntil:a.float(),lastCheckedAt:a.float(),deletedAt:a.datetime(),
   }).secondaryIndexes(index=>[index('paymentOrderId').name('byPaymentOrder').queryField('paymentsByOrder')])
     .authorization(allow=>[allow.ownerDefinedIn('createdBySub').identityClaim('sub').to(['read'])]),
@@ -78,7 +78,7 @@ const schema = a.schema({
   getTournamentFee:a.query().returns(a.ref('TournamentFee')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
   setTournamentFee:a.mutation().arguments({amountCents:a.integer().required(),enabled:a.boolean().required(),freeEntries:a.boolean(),paymentProvider:a.string()}).returns(a.ref('TournamentFee')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
   prepareTournamentEntryPayment:a.mutation().arguments({invitationId:a.id().required(),acceptTerms:a.boolean().required(),termsVersion:a.integer().required(),acceptOrganizerDecision:a.boolean()}).returns(a.ref('TournamentPayment')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
-  checkTournamentPayment:a.mutation().arguments({checkoutId:a.id().required()}).returns(a.ref('TournamentPayment')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
+  checkTournamentPayment:a.mutation().arguments({checkoutId:a.id().required(),renewQr:a.boolean()}).returns(a.ref('TournamentPayment')).authorization(allow=>[allow.authenticated()]).handler(a.handler.function(billing)),
   // Las cuentas pueden consultar torneos. Sólo la función validada los escribe.
   Tournament: a.model({
     name: a.string().required(),

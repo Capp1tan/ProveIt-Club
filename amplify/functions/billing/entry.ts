@@ -16,7 +16,7 @@ export async function prepareEntry(sub:string,args:any){
  if(existing)return ensureCheckout(existing,sub);
  const paymentProvider=(await fee()).paymentProvider;
  const now=new Date().toISOString(),request={id,kind:'ENTRY',tournamentId:t.id,participantProfileId:i.profileId,rosterIndex:i.rosterIndex,createdBySub:sub,tournamentName:t.name,status:'PENDING',amountCents:amount,currency:'ARS',paymentMode:mode(),
-  paymentProvider,payload:JSON.stringify({invitationId:i.id,termsVersion:t.termsVersion || 0,acceptOrganizerDecision:noJudge}),expiresAt:new Date(Date.now()+30*60*1000).toISOString(),createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
+  paymentProvider,...(paymentProvider==='MERCADOPAGO_QR'?{qrExternalReference:id}:{}),payload:JSON.stringify({invitationId:i.id,termsVersion:t.termsVersion || 0,acceptOrganizerDecision:noJudge}),expiresAt:new Date(Date.now()+30*60*1000).toISOString(),createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
  try{await db.send(new TransactWriteCommand({TransactItems:[
   {ConditionCheck:{TableName:table('CLAIM_TABLE_NAME'),Key:{id:'deleted-account:'+sub},ConditionExpression:'attribute_not_exists(id)'}},
   {ConditionCheck:{TableName:table('TOURNAMENT_TABLE_NAME'),Key:{id:t.id},ConditionExpression:'attribute_not_exists(deletedAt) AND attribute_not_exists(winnerProfileId) AND termsVersion=:tv',ExpressionAttributeValues:{':tv':t.termsVersion || 0}}},

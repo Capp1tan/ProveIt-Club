@@ -137,5 +137,43 @@ const expect=(value,expected)=>{assert.deepEqual(value,expected);checks++;};
  expect(read('TOURNAMENT_TABLE_NAME',playedId).status,'COMPLETED');
  expect(await maintenance({fieldName:'deleteClubTournament',identity:{sub:'organizer'},arguments:{tournamentId:playedId,confirmation:'ELIMINAR'}}),true);expect(read('TOURNAMENT_TABLE_NAME',playedId).status,'DELETED');expect(read('TOURNAMENT_TABLE_NAME',freeId).status,'CHECK_IN');
 
+ // El QR vence a los cinco minutos y un reintento simultáneo no crea dos órdenes.
+ const qrId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ const issued=new Date().toISOString(), deadline=new Date(Date.now()+60*60_000).toISOString();
+ Object.assign(process.env,{MERCADOPAGO_QR_ACCESS_TOKEN:'TEST_ONLY_QR',MERCADOPAGO_QR_POS_ID:'fake'});
+ put('PAYMENT_TABLE_NAME',{id:qrId,createdBySub:'organizer',kind:'CREATION',status:'PENDING',payload:'{}',tournamentName:'Prueba de QR',paymentProvider:'MERCADOPAGO_QR',paymentMode:'LIVE',amountCents:100000,currency:'ARS',createdAt:issued,updatedAt:issued,expiresAt:deadline,qrExternalReference:qrId});
+ const orders=new Map();
+ const operations=[];
+ global.fetch=async(url,options={})=>{
+   const path=new URL(url).pathname;
+   if(path==='/v1/orders' && options.method==='POST'){
+     const body=JSON.parse(options.body);
+     const id='ORD'+String(orders.size+1).padStart(15,'0');
+     const order={id,external_reference:body.external_reference,currency:'ARS',total_amount:body.total_amount,status:'created',created_date:issued,type_response:{qr_data:'fixture '+id}};
+     orders.set(id,order);
+     operations.push({action:'create',body});
+     return {ok:true,json:async()=>structuredClone(order)};
+   }
+   const [,orderId,action]=path.match(/^\/v1\/orders\/(ORD\d+)(?:\/(cancel))?$/) || [];
+   const order=orders.get(orderId);
+   assert.ok(order,'Unexpected simulated provider request');
+   if(action==='cancel'){order.status='canceled';operations.push({action,orderId});}
+   return {ok:true,json:async()=>structuredClone(order)};
+ };
+ const refresh=(renewQr)=>billing({fieldName:'checkTournamentPayment',identity:{sub:'organizer'},arguments:{checkoutId:qrId,renewQr}});
+ const qrFirst=await refresh(false);
+ expect(Date.parse(qrFirst.qrExpiresAt)-Date.parse(issued),300000);
+ expect(operations[0].body.expiration_time,'PT5M');
+ expect((await refresh(true)).qrPayload,qrFirst.qrPayload);
+ expect(orders.size,1);
+ const expiredRequest=read('PAYMENT_TABLE_NAME',qrId);
+ put('PAYMENT_TABLE_NAME',{...expiredRequest,qrExpiresAt:new Date(Date.now()-1000).toISOString()});
+ await Promise.all([refresh(true),refresh(true)]);
+ expect(orders.size,2);
+ expect(operations.map(({action})=>action),['create','cancel','create']);
+ expect(operations[2].body.total_amount,operations[0].body.total_amount);
+ assert.notEqual(operations[2].body.external_reference,operations[0].body.external_reference);checks++;
+ expect(read('PAYMENT_TABLE_NAME',qrId).qrExternalReference,operations[2].body.external_reference);
+
  console.log(`${checks} comprobaciones de inscripción correctas. Todos los cobros, tablas y webhooks fueron simulados sin red.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

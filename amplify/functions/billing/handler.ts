@@ -1,7 +1,7 @@
 import {prepareEntry} from './entry';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { assertActiveAccount } from '../lifecycle';
-import { db,table,read,fee,mode,isCreator,creationExemption,assertBillingAccess,ensureCheckout,publicCheckout,mp,reconcilePayment,reconcileMercadoPagoQrOrder,finishEntry } from './common';
+import { db,table,read,fee,mode,isCreator,creationExemption,assertBillingAccess,ensureCheckout,publicCheckout,mp,reconcilePayment,reconcileMercadoPagoQrOrder,renewMercadoPagoQr,finishEntry } from './common';
 type Event={fieldName?:string;info?:{fieldName:string};identity?:{sub?:string};arguments:Record<string,any>};
 export const handler=async(event:Event)=>{
   const sub=event.identity?.sub;if(!sub)throw new Error('Iniciá sesión.');
@@ -31,6 +31,7 @@ export const handler=async(event:Event)=>{
   if(row.paymentMode!==mode())throw new Error('Esta solicitud pertenece al entorno anterior. Creá un torneo nuevo para obtener un pago real.');
   if(row.deletedAt)return publicCheckout(row);
   if(row.kind==='ENTRY' && row.status==='APPROVED'){const confirmed=await finishEntry(row);return publicCheckout({...row,entryConfirmed:confirmed});}
+  if(args.renewQr===true)return renewMercadoPagoQr(row);
   // Límite compartido por cuenta/solicitud: el polling no dispara búsquedas sin fin.
   if(row.status==='PENDING' && (row.preferenceId || row.paymentProvider==='MERCADOPAGO_QR' && row.paymentOrderId) && (!row.lastCheckedAt || Date.now()-row.lastCheckedAt>15000)) {
     try {
@@ -43,5 +44,5 @@ export const handler=async(event:Event)=>{
       row=await read('PAYMENT_TABLE_NAME',row.id);
     }catch(error){if((error as Error).name!=='ConditionalCheckFailedException')throw error;}
   }
-  return row.checkoutUrl || row.status!=='PENDING' ? publicCheckout(row) : ensureCheckout(row,sub);
+  return row.checkoutUrl || row.paymentOrderId || Date.parse(row.expiresAt)<=Date.now() || row.status!=='PENDING' ? publicCheckout(row) : ensureCheckout(row,sub);
 };

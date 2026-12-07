@@ -145,7 +145,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const baseCreationCost=tournamentCreationCostCents(participantIds.length);
   const organizerPays=payerMode==='ORGANIZER' && !pricing.freeEntries;
   // El payload permite al webhook publicar el torneo sólo después de confirmar el pago.
-  const receipt={id:args.tournamentId,kind:'CREATION',createdBySub:sub,tournamentName:name,status:organizerPays?'PENDING':'EXEMPT',amountCents:organizerPays?baseCreationCost:0,participantAmountCents:item.entryFeeCents,currency:'ARS',paymentMode:pricing.mode,paymentProvider:pricing.paymentProvider,payerMode,
+  const receipt={id:args.tournamentId,kind:'CREATION',createdBySub:sub,tournamentName:name,status:organizerPays?'PENDING':'EXEMPT',amountCents:organizerPays?baseCreationCost:0,participantAmountCents:item.entryFeeCents,currency:'ARS',paymentMode:pricing.mode,paymentProvider:pricing.paymentProvider,payerMode,...(organizerPays && pricing.paymentProvider==='MERCADOPAGO_QR'?{qrExternalReference:args.tournamentId}:{}),
     exemptionSource:organizerPays?undefined:pricing.freeEntries?'FREE_CREATION':'PARTICIPANTS_COVER_CREATION',payload:JSON.stringify({tournament:{...item,creationPaymentStatus:'APPROVED',paymentMode:pricing.mode},invites}),expiresAt:args.startsAt,createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
   try{await db.send(new TransactWriteCommand({TransactItems:[
     {ConditionCheck:{TableName:process.env.CLAIM_TABLE_NAME!,Key:{id:'deleted-account:'+sub},ConditionExpression:'attribute_not_exists(id)'}},
