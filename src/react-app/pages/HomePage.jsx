@@ -16,7 +16,6 @@ const slides = [
   { src: '/carousel/shooter-1600.webp', alt: 'Una persona jugando un shooter desde su casa.' },
   { src: '/carousel/cartas-1600.webp', alt: 'Amigos jugando a las cartas junto a un mate.' },
   {
-    src: '/carousel/llave-demostracion.mp4',
     poster: '/carousel/llave-demostracion.webp',
     alt: 'Llave de ejemplo: Alma y Nico pasan a la final y Alma gana el torneo.',
     duration: 8_300,
@@ -29,21 +28,32 @@ const leagues = [
   { name: 'Élite', detail: 'Desde 6.000 PP · acceso muy difícil', emblem: leagueEmblem(3) },
 ];
 
-function BracketSlide({ clip, active, play }) {
+function BracketSlide({ clip, active, preload, play }) {
   const video = useRef(null);
+  const [source, setSource] = useState();
+
+  useEffect(() => {
+    if (!preload || !play || source) return;
+    let alive = true;
+    void import('../media/llave-demostracion.mp4?inline').then(({ default: url }) => {
+      if (alive) setSource(url);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [preload, play, source]);
+
   useEffect(() => {
     const player = video.current;
     if (!active) {
       player.pause();
       if (player.currentTime) player.currentTime = 0;
-    } else if (play) {
+    } else if (play && source) {
       void player.play().catch(() => {});
     } else {
       player.pause();
     }
-  }, [active, play]);
+  }, [active, play, source]);
 
-  return <video ref={video} className={active ? 'is-active' : ''} src={clip.src} poster={clip.poster} muted playsInline preload="none" />;
+  return <video ref={video} className={active ? 'is-active' : ''} src={source} poster={clip.poster} muted playsInline preload="none" />;
 }
 
 function Trophy() {
@@ -173,7 +183,7 @@ export default function HomePage() {
       <section className="react-hero" aria-label="Desafíos entre amigos" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}>
         <div className="react-hero-images" aria-hidden="true">
           {slides.map((item, index) => item.poster
-            ? <BracketSlide key={item.src} clip={item} active={index === slide} play={visible && !reducedMotion} />
+            ? <BracketSlide key={item.poster} clip={item} active={index === slide} preload={index === slide || index === slide + 1} play={visible && !reducedMotion} />
             : <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" fetchPriority={index === 0 ? 'high' : 'auto'} loading={index === 0 ? 'eager' : 'lazy'} />)}
         </div>
         <div className="react-hero-copy">
