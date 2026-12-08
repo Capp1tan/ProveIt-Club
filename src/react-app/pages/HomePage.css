@@ -188,7 +188,27 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; }
 }
 .react-hero-bracket-round { fill: var(--site-muted); font-size: 13px; font-weight: 750; }
 .react-hero-bracket-line { fill: none; stroke: var(--site-line); stroke-width: 2; stroke-linejoin: round; }
-.react-hero-bracket-line.is-advanced { stroke: var(--site-accent); }
+.react-hero-bracket-round.is-current { fill: var(--site-text); }
+.react-hero-bracket-trace, .react-hero-bracket-spark {
+  fill: none;
+  stroke: var(--site-accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.react-hero-bracket-trace.is-traveling {
+  stroke-dasharray: 1;
+  animation: hero-bracket-trace var(--bracket-travel-time) linear both;
+}
+.react-hero-bracket-spark {
+  stroke: var(--demo-gold);
+  stroke-width: 3.5;
+  stroke-dasharray: .075 1;
+  animation: hero-bracket-spark var(--bracket-travel-time) linear both;
+}
+.react-hero-bracket.is-active .react-hero-bracket-match {
+  animation: hero-bracket-reveal 380ms cubic-bezier(.2,.75,.3,1) var(--bracket-intro-delay) backwards;
+}
 .react-hero-bracket-slot rect {
   fill: color-mix(in srgb, var(--site-panel) 97%, transparent);
   stroke: var(--site-line);
@@ -196,18 +216,31 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; }
 }
 .react-hero-bracket-slot text { fill: var(--site-text); font-weight: 650; font-size: 13px; }
 .react-hero-bracket-slot.is-pending text, .react-hero-bracket-slot.is-loser text { fill: var(--site-muted); }
-.react-hero-bracket-slot.is-loser rect { fill: color-mix(in srgb, var(--site-panel) 87%, var(--site-muted)); }
+.react-hero-bracket-slot.is-loser rect { fill: color-mix(in srgb, var(--site-panel) 87%, var(--site-muted)); animation: hero-bracket-eliminate 270ms ease-out both; }
 .react-hero-bracket-slot.is-winner rect { fill: var(--site-tint); stroke: var(--site-accent); }
-.react-hero-bracket-slot .react-hero-bracket-check { fill: var(--site-accent); }
+.react-hero-bracket-slot .react-hero-bracket-check { fill: var(--site-accent); animation: hero-bracket-reveal 200ms ease-out both; }
+.react-hero-bracket-slot.is-winner rect { animation: hero-bracket-result 470ms cubic-bezier(.2,.75,.3,1) both; }
 .react-hero-bracket-champion, .react-hero-bracket-arrival { animation: hero-bracket-reveal 240ms cubic-bezier(.2,.75,.3,1) both; }
+.react-hero-bracket-champion rect { fill: var(--site-panel); stroke: var(--demo-gold); }
 .react-hero-bracket-champion path { stroke: var(--demo-gold); stroke-width: 1.5; fill: none; }
 .react-hero-bracket-champion text { fill: var(--demo-gold); font-size: 15px; font-weight: 800; }
-@keyframes hero-bracket-reveal { from { opacity: 0; transform: translateX(-5px); } }
+.react-hero-bracket:not(.is-playing) svg * { animation-play-state: paused; }
+@keyframes hero-bracket-reveal { from { opacity: 0; transform: translateX(-7px); } }
+@keyframes hero-bracket-result { from { opacity: .45; } to { opacity: 1; } }
+@keyframes hero-bracket-eliminate { from { fill: var(--site-panel); } }
+@keyframes hero-bracket-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes hero-bracket-spark {
+  from { stroke-dashoffset: .075; opacity: 0; }
+  12% { opacity: 1; }
+  86% { opacity: 1; }
+  to { stroke-dashoffset: -1; opacity: 0; }
+}
 @media (max-width: 760px) {
   .react-hero-bracket { inset: 0 4%; }
   .react-hero-bracket-board { width: 100%; max-height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .react-hero-bracket { transition: none; }
-  .react-hero-bracket-champion, .react-hero-bracket-arrival { animation: none; }
+  .react-hero-bracket svg * { animation: none !important; }
+  .react-hero-bracket-spark { display: none; }
 }
