@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { clubLeaderboard } from '../../community-api.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
-import LadderMap, { mapLeagues } from './LadderMap.jsx';
+import LadderMap from './LadderMap.jsx';
+import { mapLeagues } from './ladder-map-data.js';
 import './LeaderboardPage.css';
 
 const leagues = [['ALL', 'Todas'], ...[...mapLeagues].reverse().map(({ name }) => [name, name]), ['Sin liga', 'Sin liga']];
@@ -10,7 +11,7 @@ const formatPoints = new Intl.NumberFormat('es-AR');
 const profilePath = (id) => `/perfil/${encodeURIComponent(id)}`;
 
 export default function LeaderboardPage() {
-  const { status } = useAuth();
+  const { status, profile } = useAuth();
   const [league, setLeague] = useState('ALL');
   const [rows, setRows] = useState([]);
   const [top, setTop] = useState(null);
@@ -20,14 +21,47 @@ export default function LeaderboardPage() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [mapRows, setMapRows] = useState([]);
+  const [mapError, setMapError] = useState(false);
+  const mapRequest = useRef(0);
   const mapHeading = useRef(null);
   const latestRequest = useRef(0);
   const zoom = mapLeagues.find(({ name }) => name === league);
 
-  const load = useCallback(async (next = null, previous = []) => {
+  const populateMap = useCallback(async (firstPage, request, entryPage) => {
+    const roster = new Map();
+    const isCurrent = () => request === mapRequest.current;
+
+    async function collect(filter, page) {
+      while (isCurrent()) {
+        for (const row of page.rows || []) roster.set(row.profileId, row);
+        setMapRows([...roster.values()]);
+        if (!page.cursor) return;
+        page = await clubLeaderboard(filter, page.cursor);
+      }
+    }
+
+    try {
+      const lists = [collect(league, firstPage)];
+      if (entryPage) lists.push(entryPage.then(({ page, cause }) => {
+        if (cause) throw cause;
+        return collect('Sin liga', page);
+      }));
+      await Promise.all(lists);
+    } catch {
+      if (isCurrent()) setMapError(true);
+    }
+  }, [league]);
+
+  const load = useCallback(async (next = null, previous = [], includeMap = false) => {
     const request = ++latestRequest.current;
     setBusy(true);
     setError('');
+    const mapGeneration = includeMap && zoom ? ++mapRequest.current : null;
+    if (mapGeneration) setMapError(false);
+    const entryPage = mapGeneration && league === 'Principiante'
+      ? clubLeaderboard('Sin liga').then((page) => ({ page }), (cause) => ({ cause }))
+      : null;
     try {
       const result = await clubLeaderboard(league, next);
       const pageRows = result.rows || [];
@@ -37,6 +71,7 @@ export default function LeaderboardPage() {
       setCursor(result.cursor || null);
       setCurrentCursor(next);
       setStack(previous);
+      if (mapGeneration === mapRequest.current) void populateMap(result, mapGeneration, entryPage);
     } catch (cause) {
       if (request !== latestRequest.current) return;
       setRows([]);
@@ -45,12 +80,12 @@ export default function LeaderboardPage() {
     } finally {
       if (request === latestRequest.current) setBusy(false);
     }
-  }, [league]);
+  }, [league, populateMap, zoom]);
 
   useEffect(() => {
     if (status !== 'signed-in') return;
-    void load();
-    return () => { latestRequest.current += 1; };
+    void load(null, [], true);
+    return () => { latestRequest.current += 1; mapRequest.current += 1; };
   }, [load, status]);
 
   const focusMap = () => {
@@ -61,7 +96,10 @@ export default function LeaderboardPage() {
   const changeLeague = (value, scroll = false) => {
     if (value === league) return;
     latestRequest.current += 1;
+    mapRequest.current += 1;
     setRows([]);
+    setMapRows([]);
+    setMapError(false);
     setSelectedId(null);
     setStack([]);
     setCursor(null);
@@ -74,7 +112,10 @@ export default function LeaderboardPage() {
 
   if (status !== 'signed-in') return <main className="react-content-page react-ladder-page"><p className="react-eyebrow">RANKING DEL CLUB</p><h1>Ladder de ProveIt.</h1><section className="react-ladder-panel"><p>Ingresá para consultar la clasificación de jugadores con perfil público.</p><Link className="react-primary" to="/ingresar">Ingresar ↗</Link></section></main>;
 
-  const selected = rows.find((row) => row.profileId === selectedId);
+  const mapPlayers = [...mapRows].sort((a, b) => b.pp - a.pp || a.nickname.localeCompare(b.nickname, 'es'));
+  const selected = mapPlayers.find((row) => row.profileId === selectedId);
+  const currentPlayer = mapPlayers.find((row) => row.profileId === profile?.id);
+  const pointGap = currentPlayer && selected && currentPlayer.profileId !== selected.profileId ? selected.pp - currentPlayer.pp : null;
   return <main className="react-content-page react-ladder-page">
     <header className="react-ladder-heading"><div><p className="react-eyebrow">RANKING DEL CLUB</p><h1>Ladder de ProveIt.</h1></div></header>
 
@@ -87,7 +128,7 @@ export default function LeaderboardPage() {
         </nav>
       </div>
       <div className="react-ladder-map-layout">
-        <LadderMap league={zoom} onLeagueChange={(name) => changeLeague(name, true)} rows={rows} selectedId={selectedId} />
+        <LadderMap league={zoom} onLeagueChange={(name) => changeLeague(name, true)} rows={mapPlayers} selectedId={selectedId} onSelectPlayer={setSelectedId} currentId={profile?.id} />
         <aside className="react-ladder-leaders" aria-labelledby="ladder-top-title">
           <h3 id="ladder-top-title">Top 3 del club</h3>
           {top?.length ? <ol>{top.map((row) => <li key={row.profileId}>
@@ -95,13 +136,14 @@ export default function LeaderboardPage() {
             <div><Link to={profilePath(row.profileId)}>{row.nickname}</Link><small>{[row.league || 'Sin liga', row.division].filter(Boolean).join(' ')}</small></div>
             <strong>{formatPoints.format(row.pp)} PP</strong>
           </li>)}</ol> : <p>{top ? 'Todavía no hay jugadores en la clasificación.' : busy && league === 'ALL' ? 'Cargando clasificación…' : 'Clasificación general no disponible.'}</p>}
-          {zoom && rows.length > 0 && <div className="react-ladder-map-player">
+          {zoom && mapPlayers.length > 0 && <div className="react-ladder-map-player">
             <label>Ubicar jugador<select value={selected?.profileId || ''} onChange={(event) => setSelectedId(event.target.value)}>
               <option value="">Elegí un jugador</option>
-              {rows.map((row) => <option key={row.profileId} value={row.profileId}>{row.nickname}</option>)}
+              {mapPlayers.map((row) => <option key={row.profileId} value={row.profileId}>{row.nickname}</option>)}
             </select></label>
-            {selected && <p aria-live="polite">{selected.nickname} · {selected.division} · {formatPoints.format(selected.pp)} PP</p>}
+            {selected && <p aria-live="polite">{selected.nickname} · {selected.division || 'Sin liga'} · {formatPoints.format(selected.pp)} PP{pointGap != null && <><br />{pointGap === 0 ? 'Mismos PP que vos' : `${formatPoints.format(Math.abs(pointGap))} PP ${pointGap > 0 ? 'por delante' : 'por detrás'} de vos`}</>}</p>}
           </div>}
+          {zoom && (mapError || error) && <p className="react-ladder-message" role="alert">El mapa no pudo cargar a todos los jugadores. <button type="button" onClick={() => void load(null, [], true)}>Reintentar</button></p>}
           <a className="react-ladder-table-link" href="#ladder-clasificacion">Ver clasificación completa ↓</a>
         </aside>
       </div>
@@ -109,7 +151,7 @@ export default function LeaderboardPage() {
 
     <section id="ladder-clasificacion" className="react-ladder-panel" aria-label="Clasificación de jugadores">
       <div className="react-ladder-toolbar"><label>Filtrar por liga<select value={league} onChange={(event) => changeLeague(event.target.value)}>{leagues.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><span>{busy ? 'Actualizando…' : 'Perfiles públicos'}</span></div>
-      {error && <p className="react-ladder-message" role="alert">{error} <button type="button" onClick={() => void load()}>Reintentar</button></p>}
+      {error && <p className="react-ladder-message" role="alert">{error} <button type="button" onClick={() => void load(null, [], true)}>Reintentar</button></p>}
       {!error && !rows.length && <p className="react-ladder-message">{busy ? 'Cargando clasificación…' : 'Todavía no hay jugadores en esta categoría.'}</p>}
       {rows.length > 0 && <div className="react-ladder-table-wrap"><table className="react-ladder-table"><thead><tr><th>#</th><th>Jugador</th><th>Liga</th><th>División</th><th>PP</th><th>Próximo rango</th></tr></thead><tbody>{rows.map((row) => <tr key={row.profileId} data-league={row.league || 'unranked'}>
         <td className="react-ladder-position">{String(row.position).padStart(2, '0')}</td>
