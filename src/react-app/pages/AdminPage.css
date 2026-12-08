@@ -76,3 +76,5 @@ html[data-theme="light"] .react-admin-page{--site-line:#cbd5e3;--site-panel:#f8f
 .react-admin-message{margin:9px 0}
 .react-admin-message time{display:block;color:var(--site-muted);font-size:11px;margin-top:3px}
 @media(max-width:650px){.react-admin-detail dl{grid-template-columns:1fr}.react-admin-paging{align-items:stretch;flex-wrap:wrap}.react-admin-paging span{align-self:center}.react-admin-table{min-width:650px}.react-admin-sections{margin-inline:0;padding:12px;gap:7px}.react-admin-sections button{white-space:normal;text-align:left}.react-admin-sections-title{padding-bottom:2px}}
+.react-admin-league-prize-preview { aspect-ratio: 16 / 9; }
+.react-admin-league-prize-preview img { object-fit: contain; }

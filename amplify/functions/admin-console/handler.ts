@@ -5,7 +5,8 @@ import {DynamoDBDocumentClient,GetCommand,ScanCommand,QueryCommand,PutCommand,De
 import {CognitoIdentityProviderClient,ListUsersCommand,AdminGetUserCommand} from '@aws-sdk/client-cognito-identity-provider';
 import {S3Client,GetObjectCommand,PutObjectCommand,HeadObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
-const db=DynamoDBDocumentClient.from(new DynamoDBClient({})),cognito=new CognitoIdentityProviderClient({}),s3=new S3Client({});
+import {isLeaguePrizePhoto,leaguePrizeIds,leaguePrizeKeyPrefix,leaguePrizePartition,leaguePrizePhotoFolder,leaguePrizeView,loadLeaguePrizes} from '../league-prize-media';
+const db=DynamoDBDocumentClient.from(new DynamoDBClient({})),cognito=new CognitoIdentityProviderClient({}),s3=new S3Client({requestChecksumCalculation:'WHEN_REQUIRED'});
 const env=(key:string)=>process.env[key]!;
 const get=async(table:string,id:string)=>(await db.send(new GetCommand({TableName:env(table),Key:{id},ConsistentRead:true}))).Item;
 const attributes=(u:any)=>Object.fromEntries((u.Attributes || u.UserAttributes || []).map((x:any)=>[x.Name,x.Value]));
@@ -42,6 +43,56 @@ export const handler=async(event:{arguments?:Record<string,any>;identity?:{sub?:
   try{await db.send(new TransactWriteCommand({TransactItems:items}));}
   catch(error){if((error as Error).name==='TransactionCanceledException')throw new Error('El torneo cambió o se eliminó. Actualizá la lista e intentá otra vez.');throw error;}
   return JSON.stringify({featured:a.enabled,featuredAt:a.enabled?now:null});
+ }
+ if(action==='LEAGUE_PRIZE_LIST'){
+  await audit(leaguePrizePartition,'Consulta de premios de liga');
+  return JSON.stringify({prizes:await loadLeaguePrizes(db,env('SOCIAL_TABLE_NAME'),s3,env('PROFILE_BUCKET_NAME'))});
+ }
+ if(['LEAGUE_PRIZE_UPLOAD','LEAGUE_PRIZE_SAVE','LEAGUE_PRIZE_REMOVE'].includes(action)){
+  const leagueId=a.targetId;
+  if(typeof leagueId!=='string' || !leaguePrizeIds.includes(leagueId))throw new Error('Elegí una liga válida.');
+  const Bucket=env('PROFILE_BUCKET_NAME');
+  if(action==='LEAGUE_PRIZE_UPLOAD'){
+   if(a.contentType!=='image/webp' || !Number.isInteger(a.size) || a.size<1 || a.size>2097152)throw new Error('La foto debe ser WebP y pesar hasta 2 MB.');
+   const path=`${leaguePrizePhotoFolder(leagueId)}/${randomUUID()}.webp`;
+   const url=await getSignedUrl(s3,new PutObjectCommand({Bucket,Key:path,ContentType:'image/webp',ContentLength:a.size,IfNoneMatch:'*'}),{expiresIn:120,signableHeaders:new Set(['if-none-match'])});
+   return JSON.stringify({path,url});
+  }
+  const TableName=env('SOCIAL_TABLE_NAME');
+  const Key={pk:leaguePrizePartition,sk:leaguePrizeKeyPrefix+leagueId};
+  const {Item:previous}=await db.send(new GetCommand({TableName,Key,ConsistentRead:true}));
+  if((a.revision ?? null)!==(previous?.revision ?? null))throw new Error('El premio cambió. Actualizá la lista antes de guardar.');
+  const condition=previous
+    ? {ConditionExpression:'revision=:revision',ExpressionAttributeValues:{':revision':previous.revision}}
+    : {ConditionExpression:'attribute_not_exists(pk)'};
+  const removing=action==='LEAGUE_PRIZE_REMOVE';
+  if(removing && !previous)return JSON.stringify({prize:null});
+  const title=typeof a.title==='string' ? a.title.trim() : '';
+  const path=a.path ?? previous?.path;
+  if(!removing){
+   if(title.length<2 || title.length>80)throw new Error('El título debe tener entre 2 y 80 caracteres.');
+   if(!isLeaguePrizePhoto(path,leagueId))throw new Error('Cargá una foto válida para esta liga.');
+   if(path!==previous?.path){
+    const uploaded=await s3.send(new HeadObjectCommand({Bucket,Key:path}));
+    if(uploaded.ContentType!=='image/webp' || !uploaded.ContentLength || uploaded.ContentLength>2097152)throw new Error('No pudimos verificar la foto. Volvé a cargarla.');
+   }
+  }
+  const now=new Date().toISOString(),revision=randomUUID();
+  const prize={...Key,leagueId,title,path,revision,updatedAt:now};
+  try{
+   await db.send(new TransactWriteCommand({TransactItems:[
+    removing ? {Delete:{TableName,Key,...condition}} : {Put:{TableName,Item:prize,...condition}},
+    {Put:{TableName,Item:{pk:'ADMIN_AUDIT',sk:now+'#'+revision,actorSub:sub,action,target:leagueId,reason:removing?'Premio de liga retirado':'Premio de liga publicado',requestedAt:now}}},
+   ]}));
+  }catch(error){
+   if((error as Error).name==='TransactionCanceledException')throw new Error('No pudimos guardar el premio. Actualizá la lista y reintentá.');
+   throw error;
+  }
+  const oldPath=previous?.path;
+  if((removing || oldPath!==path) && isLeaguePrizePhoto(oldPath,leagueId)){
+   await s3.send(new DeleteObjectCommand({Bucket,Key:oldPath})).catch((error)=>console.error('league_prize_cleanup_failed',{name:error.name}));
+  }
+  return JSON.stringify({prize:removing ? null : await leaguePrizeView(s3,Bucket,prize)});
  }
  if(action==='GALLERY_LIST'){
   await audit('COMMUNITY_GALLERY','Consulta de fotos del Salón de la fama');

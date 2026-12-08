@@ -195,6 +195,7 @@ tournaments.grantReadWriteData(backend.social.resources.lambda);
 backend.social.addEnvironment('INVITATION_TABLE_NAME',invitations.tableName);
 backend.social.addEnvironment('PROFILE_BUCKET_NAME',backend.storage.resources.bucket.bucketName);
 backend.storage.resources.bucket.grantRead(backend.social.resources.lambda,'profile-pictures/*');
+backend.storage.resources.bucket.grantRead(backend.social.resources.lambda,'community-gallery/league-prizes/*');
 backend.storage.resources.bucket.grantReadWrite(backend.social.resources.lambda,'profile-private/*');
 // Portadas: sólo funciones autenticadas emiten URLs temporales y validan la propiedad.
 backend.storage.resources.bucket.grantPut(backend.social.resources.lambda,'tournament-covers/*');

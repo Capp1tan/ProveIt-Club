@@ -8,6 +8,7 @@ import {assertActiveAccount,assertActiveTournament,roomDeadline,roomIsClosed} fr
 import {leagueProgress,scoreLeagueEvents,ranks} from './leagues';
 import {coverAction} from './tournament-cover';
 import {drawChestReward} from '../../shared/chest-rewards';
+import {loadLeaguePrizes} from './league-prize-media';
 const s3=new S3Client({requestChecksumCalculation:'WHEN_REQUIRED'});
 const env=(k:string)=>process.env[k]!;
 export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
@@ -124,12 +125,13 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   if(!await visible(p))return {hidden:true};
   return leagueProgress(db,p.id,owner(p));
  }
+ if(a.action==='COMMUNITY_LEAGUE_PRIZES')return {prizes:await loadLeaguePrizes(db,env('SOCIAL_TABLE_NAME'),s3,env('PROFILE_BUCKET_NAME'))};
  if(a.action==='COMMUNITY_LEADERBOARD'){
   const league=typeof a.status==='string'?a.status:'ALL';
   const allowedLeagues=['ALL','Principiante','Ascendente','Maestro','Élite','Sin liga'];
   if(!allowedLeagues.includes(league))throw new Error('Liga inválida.');
   let profileKey,profiles:any[]=[];
-  do{const page=await db.send(new ScanCommand({TableName:env('PROFILE_TABLE_NAME'),ProjectionExpression:'id,#owner,nickname,visibility',ExpressionAttributeNames:{'#owner':'owner'},ExclusiveStartKey:profileKey}));profiles.push(...(page.Items || []));profileKey=page.LastEvaluatedKey;}while(profileKey);
+  do{const page=await db.send(new ScanCommand({TableName:env('PROFILE_TABLE_NAME'),ProjectionExpression:'id,#owner,nickname,visibility,avatarPath',ExpressionAttributeNames:{'#owner':'owner'},ExclusiveStartKey:profileKey}));profiles.push(...(page.Items || []));profileKey=page.LastEvaluatedKey;}while(profileKey);
   const publicProfiles=profiles.filter(p=>p.visibility==='PUBLIC' && owner(p) && typeof p.nickname==='string');
   let tournamentKey,tournaments:any[]=[];
   do{const page=await db.send(new ScanCommand({TableName:env('TOURNAMENT_TABLE_NAME'),ProjectionExpression:'id,#status,participantIds,judgeIds,rosterStatuses,winnerProfileId,createdAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,deletedAt',ExpressionAttributeNames:{'#status':'status'},ExclusiveStartKey:tournamentKey}));tournaments.push(...(page.Items || []));tournamentKey=page.LastEvaluatedKey;}while(tournamentKey);
@@ -137,7 +139,7 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   const rows=publicProfiles.map(p=>{
    const score=scoreLeagueEvents(p.id,tournaments),rank=score.rank;
    const next=ranks[score.index+1];
-   return {profileId:p.id,nickname:p.nickname,pp:score.pp,league:rank?.name || null,division:rank?.division || null,categoryIndex:rank?.categoryIndex ?? -1,divisionIndex:rank?score.index%3:-1,nextMinimum:next?.minimum || null};
+   return {profileId:p.id,nickname:p.nickname,avatarPath:p.avatarPath || '',pp:score.pp,league:rank?.name || null,division:rank?.division || null,categoryIndex:rank?.categoryIndex ?? -1,divisionIndex:rank?score.index%3:-1,nextMinimum:next?.minimum || null};
   }).filter(row=>league==='ALL' || (league==='Sin liga'?row.league===null:row.league===league))
    .sort((left,right)=>right.categoryIndex-left.categoryIndex || right.divisionIndex-left.divisionIndex || right.pp-left.pp || left.nickname.localeCompare(right.nickname,'es'))
    .map((row,index)=>({...row,position:index+1}));

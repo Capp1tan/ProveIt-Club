@@ -6,16 +6,17 @@ import { loadBadges } from '../../badges.js';
 import { tournamentFee, setTournamentFee, money } from '../../billing-api.js';
 import { deleteTournament } from '../../maintenance-api.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
+import { mapLeagueOptions } from './ladder-league-options.js';
 import './AdminPage.css';
 
 const sections = [
   ['USERS', 'Cuentas'], ['PROFILES', 'Perfiles'], ['PRIVATE_ACCOUNTS', 'Teléfonos registrados'],
   ['TOURNAMENTS', 'Torneos'], ['PAYMENTS', 'Pagos'], ['INVITATIONS', 'Invitaciones'],
-  ['GALLERY', 'Fotos del Salón de la fama'], ['BADGES', 'Emblemas'], ['FRIENDSHIPS', 'Amistades'], ['JUDGES', 'Reputación de jueces'],
+  ['GALLERY', 'Fotos del Salón de la fama'], ['LEAGUE_PRIZES', 'Premios de liga'], ['BADGES', 'Emblemas'], ['FRIENDSHIPS', 'Amistades'], ['JUDGES', 'Reputación de jueces'],
   ['REPORTS', 'Reclamos'], ['ROOMS', 'Salas y mensajes'], ['SETTINGS', 'Configuración de tarifas'],
   ['CLAIMS', 'Reservas y accesos'], ['AUDIT', 'Registro de actividad'],
 ];
-const collections = new Set(sections.map(([key]) => key).filter((key) => !['USERS', 'GALLERY', 'BADGES', 'SETTINGS', 'REPORTS'].includes(key)));
+const collections = new Set(sections.map(([key]) => key).filter((key) => !['USERS', 'GALLERY', 'LEAGUE_PRIZES', 'BADGES', 'SETTINGS', 'REPORTS'].includes(key)));
 const canLoadSection = (key) => key === 'USERS' || collections.has(key);
 const titles = { id: 'Identificador', name: 'Nombre', nickname: 'Nick', status: 'Estado', activity: 'Actividad', format: 'Formato', createdAt: 'Creado', updatedAt: 'Actualizado', startsAt: 'Inicio', timeZone: 'Zona horaria', createdBySub: 'Cuenta organizadora', accountSub: 'Cuenta', phoneNumber: 'Teléfono', phoneVerified: 'Teléfono verificado por SMS', code: 'Insignia', reason: 'Motivo', reviewReason: 'Motivo de revisión', prizeTitle: 'Premio', prizeHolder: 'Responsable del premio', prizeFunder: 'Financia el premio', prizeFundingStatus: 'Confirmación del premio', deletedAt: 'Eliminado', visibility: 'Privacidad', judgeEnabled: 'Disponible como juez', currency: 'Moneda', paymentMode: 'Modo de pago', amountCents: 'Importe en centavos', tournamentName: 'Torneo', role: 'Rol', consentAcceptedAt: 'Aceptación', requestedAt: 'Consulta solicitada', actorSub: 'Administrador', action: 'Acción', target: 'Registro consultado' };
 const date = (value) => { if (!value) return 'Sin fecha'; const d = new Date(value); return Number.isNaN(d.valueOf()) ? String(value) : d.toLocaleString('es-AR'); };
@@ -120,7 +121,7 @@ function ReportsManager() {
 }
 function ReportRow({ report, busy, review }) { const [reason, setReason] = useState(''); return <article className="react-admin-report"><h3>{report.judgeName}</h3><Link to={`/torneo?id=${encodeURIComponent(report.tournamentId)}`}>{report.tournamentName}</Link><p>{report.reason}</p><p>Estado: {report.status}</p>{report.status === 'PENDING' ? <><label>Motivo de revisión<input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label><div className="react-admin-actions"><button className="react-admin-primary" disabled={busy} onClick={() => void review(report, 'CONFIRMED', reason)}>Confirmar reclamo verídico</button><button className="react-admin-secondary" disabled={busy} onClick={() => void review(report, 'DISMISSED', reason)}>Desestimar reclamo</button></div></> : <p>Revisión: {report.reviewReason || 'Sin motivo registrado'}</p>}</article>; }
 
-async function prepareWinnerPhoto(file) {
+async function prepareClubPhoto(file) {
   if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) throw new Error('Elegí una foto JPG, PNG o WebP de hasta 15 MB.');
   const bitmap = await createImageBitmap(file);
   try {
@@ -152,7 +153,7 @@ function WinnerPhotoManager() {
     event.preventDefault(); if (!file) { setMessage('Elegí una foto primero.'); return; }
     setBusy(true); setMessage('Optimizando la foto…');
     try {
-      const optimized = await prepareWinnerPhoto(file);
+      const optimized = await prepareClubPhoto(file);
       const grant = await adminRequest('GALLERY_UPLOAD', { contentType: optimized.type, size: optimized.size });
       const uploaded = await fetch(grant.url, { method: 'PUT', headers: { 'Content-Type': optimized.type }, body: optimized, signal: AbortSignal.timeout(60000) });
       if (!uploaded.ok) throw new Error('No pudimos subir la foto. Probá nuevamente.');
@@ -178,6 +179,89 @@ function WinnerPhotoManager() {
   </section>;
 }
 
+function LeaguePrizeForm({ league, prize, busy, onSave, onRemove }) {
+  const [title, setTitle] = useState(prize?.title || '');
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState('');
+  useEffect(() => {
+    if (!file) { setPreview(''); return; }
+    const src = URL.createObjectURL(file);
+    setPreview(src);
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+  return <form className="react-admin-form" onSubmit={(event) => {
+    event.preventDefault();
+    void onSave(title.trim(), file);
+  }}>
+    <label>Título del premio<input required minLength={2} maxLength={80} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} /></label>
+    <label>{prize ? 'Reemplazar foto' : 'Foto del premio'}<input required={!prize} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+    {(preview || prize?.imageUrl) && <div className="react-admin-gallery-preview react-admin-league-prize-preview">
+      <img src={preview || prize.imageUrl} alt={`Vista previa del premio de ${league.name}`} />
+    </div>}
+    <div className="react-admin-actions">
+      <button className="react-admin-primary" disabled={busy || title.trim().length < 2 || (!prize && !file)}>Guardar premio</button>
+      {prize && <button type="button" className="react-admin-danger" disabled={busy} onClick={onRemove}>Retirar premio</button>}
+    </div>
+  </form>;
+}
+
+function LeaguePrizeManager() {
+  const [leagueId, setLeagueId] = useState(mapLeagueOptions[0].id);
+  const [prizes, setPrizes] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState('');
+  const league = mapLeagueOptions.find((entry) => entry.id === leagueId);
+  const prize = prizes?.find((entry) => entry.leagueId === leagueId);
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await adminRequest('LEAGUE_PRIZE_LIST');
+      setPrizes(result.prizes);
+    } catch (error) {
+      setMessage(error.message || 'No pudimos cargar los premios.');
+    } finally { setBusy(false); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function update(title, file, remove = false) {
+    setBusy(true);
+    setMessage(remove ? 'Retirando premio…' : 'Guardando premio…');
+    try {
+      const args = { targetId: leagueId, ...(prize ? { revision: prize.revision } : {}) };
+      if (!remove) args.title = title;
+      if (file) {
+        const photo = await prepareClubPhoto(file);
+        const grant = await adminRequest('LEAGUE_PRIZE_UPLOAD', { targetId: leagueId, contentType: photo.type, size: photo.size });
+        const uploaded = await fetch(grant.url, {
+          method: 'PUT', headers: { 'Content-Type': photo.type, 'If-None-Match': '*' }, body: photo, signal: AbortSignal.timeout(60000),
+        });
+        if (!uploaded.ok) throw new Error('No pudimos subir la foto. Reintentá.');
+        args.path = grant.path;
+      }
+      const result = await adminRequest(remove ? 'LEAGUE_PRIZE_REMOVE' : 'LEAGUE_PRIZE_SAVE', args);
+      setPrizes((current) => [...current.filter((entry) => entry.leagueId !== leagueId), ...(result.prize ? [result.prize] : [])]);
+      setMessage(remove ? 'Premio retirado de la Ladder.' : 'Premio publicado en la Ladder.');
+    } catch (error) {
+      setMessage(error.message || 'No pudimos actualizar el premio.');
+    } finally { setBusy(false); }
+  }
+
+  return <section className="react-admin-card react-admin-gallery-manager">
+    <h2>Premios de liga</h2>
+    <p>El título y la foto aparecen al final del tramo de la liga y en su vista ampliada.</p>
+    <div className="react-admin-form">
+      <label>Liga<select disabled={busy} value={leagueId} onChange={(event) => { setLeagueId(event.target.value); setMessage(''); }}>
+        {mapLeagueOptions.map(({ id, name }) => <option key={id} value={id}>{name}{prizes?.some((entry) => entry.leagueId === id) ? ' · Publicado' : ''}</option>)}
+      </select></label>
+    </div>
+    {prizes && <LeaguePrizeForm key={`${leagueId}:${prize?.revision || ''}`} league={league} prize={prize} busy={busy}
+      onSave={(title, file) => update(title, file)}
+      onRemove={() => { if (window.confirm(`¿Retirar “${prize.title}” del mapa?`)) void update('', null, true); }} />}
+    <p role="status">{message || (busy ? 'Cargando premios…' : '')}</p>
+    <button className="react-admin-secondary" type="button" disabled={busy} onClick={() => void refresh()}>Actualizar lista</button>
+  </section>;
+}
 function AdminPage() {
   const location = useLocation(); const active = location.pathname === '/admin'; const { status: authStatus } = useAuth();
   const [allowed, setAllowed] = useState(false); const [accessError, setAccessError] = useState(''); const [section, setSection] = useState('USERS'); const [query, setQuery] = useState(''); const [appliedQuery, setAppliedQuery] = useState(''); const [rows, setRows] = useState([]); const [cursor, setCursor] = useState(null); const [currentCursor, setCurrentCursor] = useState(null); const [pages, setPages] = useState([]); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(''); const [detail, setDetail] = useState(null); const [roomReason, setRoomReason] = useState(''); const [messages, setMessages] = useState([]); const [messageCursor, setMessageCursor] = useState(null); const [exemptionReason, setExemptionReason] = useState(''); const [avatar, setAvatar] = useState('');
@@ -215,7 +299,7 @@ function AdminPage() {
     {authStatus !== 'signed-in' ? <section className="react-admin-card"><p>{authStatus === 'checking' ? 'Comprobando sesión…' : 'Ingresá con la cuenta administradora para abrir este panel.'}</p><Link className="react-admin-primary" to="/ingresar">Ingresar ↗</Link></section> : !allowed ? <section className="react-admin-card"><p role="status">{accessError}</p><button className="react-admin-secondary" onClick={() => setSection((value) => value)}>Volver a comprobar acceso</button></section> : <>
       <p className="react-admin-notice" role="status">{busy ? 'Procesando…' : notice}</p><p className="react-admin-access-note">Acceso exclusivo del administrador general. Cada lectura y cambio administrativo queda registrado. Los datos privados sólo se consultan aquí.</p>
       <nav className="react-admin-sections" aria-label="Secciones de administración"><span className="react-admin-sections-title">SECCIONES</span>{sections.map(([key, name]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => { setSection(key); setQuery(''); setAppliedQuery(''); setDetail(null); setNotice(''); }}>{name}</button>)}</nav>
-      {section === 'GALLERY' ? <WinnerPhotoManager /> : section === 'BADGES' ? <BadgeManager /> : section === 'SETTINGS' ? <BillingManager /> : section === 'REPORTS' ? <ReportsManager /> : <section className="react-admin-card"><h2>{sections.find(([key]) => key === section)?.[1]}</h2><form className="react-admin-search" onSubmit={search}><input type="search" maxLength={100} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nick, correo, nombre o identificador" aria-label="Buscar datos de administración" /><button className="react-admin-primary">Buscar</button><button type="button" className="react-admin-secondary" onClick={() => void load(null, [], section, appliedQuery)}>Actualizar</button></form>
+      {section === 'GALLERY' ? <WinnerPhotoManager /> : section === 'LEAGUE_PRIZES' ? <LeaguePrizeManager /> : section === 'BADGES' ? <BadgeManager /> : section === 'SETTINGS' ? <BillingManager /> : section === 'REPORTS' ? <ReportsManager /> : <section className="react-admin-card"><h2>{sections.find(([key]) => key === section)?.[1]}</h2><form className="react-admin-search" onSubmit={search}><input type="search" maxLength={100} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nick, correo, nombre o identificador" aria-label="Buscar datos de administración" /><button className="react-admin-primary">Buscar</button><button type="button" className="react-admin-secondary" onClick={() => void load(null, [], section, appliedQuery)}>Actualizar</button></form>
         {section === 'TOURNAMENTS' && <p>Podés retirar torneos activos o finalizados; también se quitarán de la actividad del inicio. Escribí ELIMINAR para confirmar. La promoción es manual: sugerimos destacar un torneo activo a la vez.</p>}
         <div className="react-admin-table-wrap"><table className="react-admin-table"><thead><tr>{(section === 'TOURNAMENTS' ? ['Torneo', 'Actividad', 'Estado'] : section === 'USERS' ? ['Cuenta', 'Correo', 'Estado'] : section === 'ROOMS' ? ['Sala', 'Identificador', 'Tipo'] : ['Registro', 'Descripción', 'Estado o fecha']).map((x) => <th key={x}>{x}</th>)}<th>Acción</th></tr></thead><tbody>{rows.map((row, index) => { const userRow = section === 'USERS'; const room = section === 'ROOMS'; const tournamentStatus = row.status === 'COMPLETED' ? 'Finalizado' : row.status || 'En preparación'; const values = section === 'TOURNAMENTS' ? [row.name || row.id, row.activity || 'Sin actividad', `${tournamentStatus}${row.featured ? ' · Destacado' : ''}`] : userRow ? [row.nickname || 'Cuenta sin perfil', row.email || 'Sin correo', `${row.enabled ? 'Habilitada' : 'Deshabilitada'} · ${row.status}`] : room ? [row.name || 'Sala', row.roomKey, row.roomKey?.startsWith('DM#') ? 'Privada' : 'Torneo'] : [row.id || row.sk || row.pk || 'Registro', row.name || row.tournamentName || row.nickname || row.peerName || row.reason || row.action || row.code || row.target || row.pk || 'Datos del club', row.status || date(row.createdAt || row.updatedAt || row.requestedAt)]; return <tr key={row.id || row.roomKey || row.sk || row.pk || index}>{values.map((value, i) => <td key={i}>{String(value || '')}</td>)}<td className="react-admin-actions"><button className="react-admin-secondary" onClick={() => userRow ? void showAccount(row) : room ? (setDetail({ type: 'ROOM', value: row }), setMessages([]), setMessageCursor(null)) : void showRecord(row)}>{userRow ? 'Ver cuenta' : room ? 'Consultar sala' : 'Ver detalle'}</button>{section === 'TOURNAMENTS' && <><button className="react-admin-secondary" disabled={busy} onClick={() => void featureEvent(row)}>{row.featured ? 'Quitar destacado' : 'Promocionar'}</button><button className="react-admin-danger" disabled={busy} onClick={() => void deleteEvent(row)}>Eliminar torneo</button></>}</td></tr>; })}</tbody></table></div>
         {!rows.length && <p>{busy ? 'Cargando registros…' : 'No hay coincidencias en esta página.'}</p>}

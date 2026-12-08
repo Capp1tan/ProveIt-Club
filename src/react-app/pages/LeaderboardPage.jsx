@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { clubLeaderboard } from '../../community-api.js';
+import { clubLeaderboard, communityAction } from '../../community-api.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import LadderMap from './LadderMap.jsx';
+import LadderAvatar from './LadderAvatar.jsx';
 import { mapLeagues } from './ladder-map-data.js';
 import './LeaderboardPage.css';
 
@@ -15,6 +16,7 @@ export default function LeaderboardPage() {
   const [league, setLeague] = useState('ALL');
   const [rows, setRows] = useState([]);
   const [top, setTop] = useState(null);
+  const [prizes, setPrizes] = useState(null);
   const [cursor, setCursor] = useState(null);
   const [currentCursor, setCurrentCursor] = useState(null);
   const [stack, setStack] = useState([]);
@@ -88,6 +90,14 @@ export default function LeaderboardPage() {
     return () => { latestRequest.current += 1; mapRequest.current += 1; };
   }, [load, status]);
 
+  useEffect(() => {
+    if (status !== 'signed-in') return;
+    let active = true;
+    void communityAction('LEAGUE_PRIZES').then((result) => {
+      if (active) setPrizes(result.prizes);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [status]);
   const focusMap = () => {
     mapHeading.current?.focus();
     mapHeading.current?.scrollIntoView({ block: 'start' });
@@ -128,12 +138,12 @@ export default function LeaderboardPage() {
         </nav>
       </div>
       <div className="react-ladder-map-layout">
-        <LadderMap league={zoom} onLeagueChange={(name) => changeLeague(name, true)} rows={mapPlayers} selectedId={selectedId} onSelectPlayer={setSelectedId} currentId={profile?.id} />
+        <LadderMap league={zoom} onLeagueChange={(name) => changeLeague(name, true)} rows={mapPlayers} selectedId={selectedId} onSelectPlayer={setSelectedId} currentId={profile?.id} prizes={prizes} />
         <aside className="react-ladder-leaders" aria-labelledby="ladder-top-title">
           <h3 id="ladder-top-title">Top 3 del club</h3>
           {top?.length ? <ol>{top.map((row) => <li key={row.profileId}>
             <span className="react-ladder-leader-rank" aria-label={`Puesto ${row.position}`}>{String(row.position).padStart(2, '0')}</span>
-            <div><Link to={profilePath(row.profileId)}>{row.nickname}</Link><small>{[row.league || 'Sin liga', row.division].filter(Boolean).join(' ')}</small></div>
+            <LadderAvatar player={row} /><div><Link to={profilePath(row.profileId)}>{row.nickname}</Link><small>{[row.league || 'Sin liga', row.division].filter(Boolean).join(' ')}</small></div>
             <strong>{formatPoints.format(row.pp)} PP</strong>
           </li>)}</ol> : <p>{top ? 'Todavía no hay jugadores en la clasificación.' : busy && league === 'ALL' ? 'Cargando clasificación…' : 'Clasificación general no disponible.'}</p>}
           {zoom && mapPlayers.length > 0 && <div className="react-ladder-map-player">
