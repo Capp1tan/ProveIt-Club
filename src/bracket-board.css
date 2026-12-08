@@ -1,0 +1,204 @@
+.club-bracket:is(#tournamentDraw,.tournament-preview) {
+  --bracket-bg: #111624;
+  --bracket-card: #232941;
+  --bracket-line: #4e587e;
+  --bracket-muted: #a2adcc;
+  --bracket-white: #f1f4ff;
+  --bracket-violet: #9c8bff;
+  --bracket-gold: #ffdc97;
+  --bracket-gap: clamp(24px, 3vw, 58px);
+  --bracket-column: clamp(172px, 15vw, 232px);
+  min-width: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  padding: clamp(14px, 2.4vw, 32px);
+  border: 1px solid #4e587e;
+  border-radius: 16px;
+  background: radial-gradient(circle at 69% 60%, #24234c, transparent 69%), var(--bracket-bg);
+  color: var(--bracket-white);
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .bracket-reveal-status { color: var(--bracket-white); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .bracket-organizer-hint { color: var(--bracket-muted); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board {
+  min-width: 0;
+  max-width: 100%;
+  padding: 16px 5px 18px;
+  overflow-x: auto;
+  background-image: radial-gradient(circle, #838fbd57 1px, transparent 1px);
+  background-size: 24px 24px;
+  scrollbar-color: #7766c8 #1a2034;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-canvas {
+  gap: var(--bracket-gap);
+  min-width: 0;
+  margin-inline: auto;
+  align-items: stretch;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-round {
+  flex: 0 0 var(--bracket-column);
+  min-width: 0;
+  gap: 12px;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-round h3,
+.club-bracket .bracket-lane-label {
+  margin: 0;
+  color: var(--bracket-muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .round-matches {
+  padding: 0;
+  gap: 10px;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-canvas .draw-match {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: 1px solid var(--bracket-line);
+  border-radius: 9px;
+  background: var(--bracket-card);
+  color: var(--bracket-white);
+  overflow-wrap: anywhere;
+  opacity: 1;
+  filter: none;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player[data-winner=true] {
+  border-color: var(--bracket-violet);
+  background: #302957;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player[data-loser=true] {
+  background: #1f2538;
+  color: var(--bracket-muted);
+}
+.club-bracket .draw-player[data-loser=true] .bracket-avatar { filter: grayscale(.75); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player:is(.draw-placeholder,[data-loser=true]) .participant-trigger,
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player.draw-placeholder { color: var(--bracket-muted); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player.bracket-champion {
+  border-color: var(--bracket-gold);
+  background: #392e29;
+  color: var(--bracket-gold);
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-winner-round h3,
+.club-bracket .club-bracket-winner-label,
+.club-bracket .bracket-champion .bracket-win-mark { color: var(--bracket-gold); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .bracket-champion .participant-trigger { color: inherit; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-winner-label { margin: 0; font-weight: 750; color: var(--bracket-gold); }
+.club-bracket .bracket-status-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.club-bracket .bracket-win-mark { flex: none; color: var(--bracket-violet); font-weight: 800; }
+.club-bracket .draw-self, .club-bracket .bracket-wins { flex: none; color: var(--bracket-muted); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-player .bracket-avatar {
+  width: 36px;
+  border: 0;
+  border-radius: 7px;
+  background: #56499b;
+  color: var(--bracket-white);
+}
+.club-bracket .draw-player .bracket-avatar img { background: #252a43; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-player .bracket-team-members .bracket-avatar { width: 28px; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-player > .participant-trigger {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  padding: 0;
+  min-width: 0;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-player .participant-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.club-bracket .draw-player .participant-trigger:hover { background: transparent; border-color: transparent; }
+.club-bracket .bracket-winner-button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.club-bracket .bracket-winner-button:focus-visible { outline: 2px solid var(--bracket-violet); outline-offset: 2px; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player-selectable:hover {
+  border-color: var(--bracket-violet);
+  background: #302957;
+  transform: none;
+  box-shadow: none;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .bracket-connections path {
+  fill: none;
+  stroke: #535c86;
+  stroke-width: 2;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .bracket-connections path[data-trace=true] {
+  stroke: var(--bracket-violet);
+  stroke-dasharray: none;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .bracket-connections path[data-gold=true] { stroke: var(--bracket-gold); }
+.club-bracket .bracket-connections path[data-animate=true] { animation: bracket-win-trace .48s ease-out both; }
+@keyframes bracket-win-trace { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+
+.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-tree .round-matches {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: repeat(var(--bracket-rows), minmax(52px, 1fr));
+  justify-content: stretch;
+  row-gap: 7px;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-tree .draw-round:not(.draw-winner-round) .draw-match {
+  grid-row: span var(--match-span);
+  grid-template-rows: repeat(2,minmax(min-content,1fr));
+  align-items: center;
+}
+.club-bracket .club-bracket-tree .draw-winner-round .draw-match { grid-row: 1 / -1; align-content: center; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-double {
+  display: grid;
+  grid-auto-columns: var(--bracket-column);
+  row-gap: 42px;
+}
+.club-bracket .club-bracket-double [data-bracket-lane=upper] { grid-row: 1; }
+.club-bracket .club-bracket-double [data-bracket-lane=lower] { grid-row: 2; }
+.club-bracket .club-bracket-double :is([data-bracket-lane=final],[data-bracket-lane=champion]) { grid-row: 1 / span 2; }
+.club-bracket .club-bracket-double .bracket-lane-label { color: var(--bracket-violet); }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .club-bracket-league {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr));
+  width: 100%;
+  gap: 18px;
+}
+.club-bracket .club-bracket-league .round-matches { justify-content: flex-start; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-shared {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(145px, .45fr);
+  align-items: start;
+  width: 100%;
+  gap: 18px;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .club-bracket-shared .draw-ffa-match {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr));
+}
+@media(max-width:600px){
+  .club-bracket:is(#tournamentDraw,.tournament-preview) { --bracket-column: 156px; }
+  .club-bracket:is(#tournamentDraw,.tournament-preview) [data-format=DUEL] .draw-canvas { width: 100%; gap: 18px; }
+  .club-bracket:is(#tournamentDraw,.tournament-preview) [data-format=DUEL] .draw-round { flex: 1 1 0; }
+  .club-bracket:is(#tournamentDraw,.tournament-preview) [data-format=DUEL] .bracket-avatar { width: 27px; }
+  .club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-shared { grid-template-columns: 1fr; }
+}
+@media(prefers-reduced-motion:reduce){
+  .club-bracket .bracket-connections path[data-animate=true] { animation: none; }
+}

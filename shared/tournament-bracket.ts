@@ -71,8 +71,8 @@ type SavedSlot = Slot | {playerId:string};
 type SavedMatch = Omit<Match,'left'|'right'> & {left?:SavedSlot;right?:SavedSlot};
 
 // undefined means a previous match is unresolved; null is an actual bye.
-export function resolveBracket(draw:{rounds:{name:string;matches:SavedMatch[]}[];results?:Record<string,MatchDecision>}){
-  const matches=new Map<string,{left:string|null|undefined;right:string|null|undefined;winner:string|null|undefined;loser:string|null|undefined;playable:boolean;round:string}>();
+export function resolveBracket(draw:{rounds:{name:string;matches:SavedMatch[]}[];results?:Record<string,MatchDecision>;roundRobinResults?:Record<string,0|1>}){
+  const matches=new Map<string,{left:string|null|undefined;right:string|null|undefined;winner:string|null|undefined;loser:string|null|undefined;playable:boolean;recorded:boolean;round:string}>();
   const resolve=(slot:SavedSlot|undefined):string|null|undefined=>{
     if(!slot)return null;
     if('playerId' in slot)return slot.playerId;
@@ -82,10 +82,13 @@ export function resolveBracket(draw:{rounds:{name:string;matches:SavedMatch[]}[]
   for(const round of draw.rounds){
     for(const match of round.matches){
       const left=resolve(match.left),right=resolve(match.right),result=draw.results?.[match.id];
+      const leagueSlot=draw.roundRobinResults && Object.hasOwn(draw.roundRobinResults,match.id)?draw.roundRobinResults[match.id]:undefined;
+      const recordedWinner=result?.winnerId ?? (leagueSlot===0?left:leagueSlot===1?right:undefined);
+      const recorded=Boolean(recordedWinner);
       const ready=left!==undefined && right!==undefined;
-      const winner=result?.winnerId ?? (ready && (!left || !right)?left || right:undefined);
-      const loser=result?(winner===left?right:left):ready && (!left || !right)?null:undefined;
-      matches.set(match.id,{left,right,winner,loser,playable:Boolean(left && right && !result),round:round.name});
+      const winner=recordedWinner ?? (ready && (!left || !right)?left || right:undefined);
+      const loser=recorded?(winner===left?right:left):ready && (!left || !right)?null:undefined;
+      matches.set(match.id,{left,right,winner,loser,playable:Boolean(left && right && !recorded),recorded,round:round.name});
     }
   }
   return matches;

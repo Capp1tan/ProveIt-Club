@@ -13,8 +13,8 @@ import './HomePage.css';
 
 const slides = [
   {
-    poster: '/carousel/llave-torneo-8.webp',
-    alt: 'Llave de eliminación directa con ocho participantes. Alma avanza desde cuartos y le gana la final a Vera.',
+    poster: '/carousel/llave-pana.webp',
+    alt: 'Llave de eliminación directa con ocho participantes. Pana avanza desde cuartos y le gana la final a Vera.',
   },
   { src: '/carousel/padel-1600.webp', alt: 'Amigos jugando pádel en una cancha techada.' },
   { src: '/carousel/shooter-1600.webp', alt: 'Una persona jugando un shooter desde su casa.' },

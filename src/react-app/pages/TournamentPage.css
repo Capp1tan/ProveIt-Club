@@ -55,9 +55,6 @@ html[data-theme=light] .react-tournament-content .tournament-cover-content,html[
 .react-tournament-content .bracket-player-entry { display: flex; flex-wrap: nowrap; }
 .react-tournament-content .bracket-player-copy { display: grid; gap: 4px; min-width: 0; }
 .react-tournament-content .bracket-player-copy .participant-name { overflow-wrap: anywhere; white-space: normal; }
-.react-tournament-content #tournamentDraw .draw-round { flex-basis: clamp(202px, 18vw, 252px); }
-.react-tournament-content #tournamentDraw :is(.draw-canvas-duel, .draw-canvas-ffa) > .draw-round { flex: none; }
-.react-tournament-content #tournamentDraw .draw-player { height: auto; min-height: 76px; }
 .react-tournament-content #tournamentDraw .draw-player > .bracket-player-entry {
   display: flex;
   min-width: 0;
@@ -67,15 +64,3 @@ html[data-theme=light] .react-tournament-content .tournament-cover-content,html[
 .react-tournament-content #tournamentDraw .draw-player .participant-name { white-space: normal; }
 .react-tournament-content #tournamentDraw .draw-player .club-badges { padding: 0; }
 .react-tournament-content #tournamentDraw .draw-player .club-badges:empty { display: none; }
-.react-tournament-content #tournamentDraw .draw-player.bracket-champion { grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: auto; }
-.react-tournament-content #tournamentDraw .bracket-champion > .winner-tag { grid-column: 2; grid-row: 3; }
-
-@media (max-width: 520px) {
-  .react-tournament-content #tournamentDraw .draw-duel-match {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 4px;
-    text-align: start;
-  }
-  .react-tournament-content #tournamentDraw .draw-duel-match > .draw-player { padding-inline: 5px; }
-  .react-tournament-content #tournamentDraw .draw-duel-match .bracket-avatar { width: 29px; }
-}

@@ -37,9 +37,11 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   }
   const now=new Date().toISOString();
   let nextDraw:string|undefined;
+  let finalMatchId:string|undefined;
+  const leagueMatch=t.format==='ROUND_ROBIN' && Boolean(matchId);
   const matchBasedFormat=t.format==='DOUBLE_ELIMINATION' || t.format==='SINGLE_ELIMINATION';
   if(t.format==='SINGLE_ELIMINATION' && !matchId)throw new Error('Elegí un encuentro pendiente de la llave.');
-  if(matchBasedFormat && (!t.winnerProfileId || matchId)){
+  if((matchBasedFormat && (!t.winnerProfileId || matchId)) || leagueMatch){
     const draw=JSON.parse(t.draw || '{}');
     const previous=matchId && Object.hasOwn(draw.results || {},matchId)?draw.results[matchId]:null;
     if(previous){
@@ -48,12 +50,21 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
     }
     if(!matchId || !draw.rounds)throw new Error('Elegí un encuentro de la llave.');
     const match=resolveBracket(draw).get(matchId);
+    if(leagueMatch && match?.recorded){
+      if(match.winner===winnerProfileId)return t;
+      throw new Error('Este encuentro ya tiene un resultado.');
+    }
     if(!match?.playable || (winnerProfileId!==match.left && winnerProfileId!==match.right))throw new Error('Elegí un jugador de un encuentro disponible.');
-    draw.results={...draw.results,[matchId]:{winnerId:winnerProfileId,kind:resultKind,reason:resultReason.trim(),decidedBySub:sub,decidedAt:now}};
+    if(leagueMatch){
+      if(resultKind!=='NORMAL' || resultReason.trim())throw new Error('Usá el registro de la sala para resolver un resultado discutido del torneo.');
+      draw.roundRobinResults={...draw.roundRobinResults,[matchId]:winnerProfileId===match.left?0:1};
+    }else{
+      draw.results={...draw.results,[matchId]:{winnerId:winnerProfileId,kind:resultKind,reason:resultReason.trim(),decidedBySub:sub,decidedAt:now}};
+      finalMatchId=t.format==='SINGLE_ELIMINATION'
+        ? draw.rounds.at(-1)?.matches.at(-1)?.id
+        : draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf-reset')?.id || draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf')?.id;
+    }
     nextDraw=JSON.stringify(draw);
-    const finalMatchId=t.format==='SINGLE_ELIMINATION'
-      ? draw.rounds.at(-1)?.matches.at(-1)?.id
-      : draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf-reset')?.id || draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf')?.id;
     if(matchId===finalMatchId){
       runnerUpProfileId=(winnerProfileId===match.left?match.right:match.left) ?? undefined;
       thirdPlaceProfileId=undefined;
@@ -69,9 +80,7 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   }
   if((t.status!=='READY' && !(repairingPrematureCompletion && t.status==='COMPLETED')) || !t.draw || !Array.isArray(t.rosterStatuses) || !t.rosterStatuses.every((state:string)=>state==='ACCEPTED')) throw new Error('Faltan confirmaciones o el sorteo del duelo.');
   const winnerName=teams.find(team=>team.id===winnerProfileId)?.name || t.participantNames[t.participantIds.indexOf(winnerProfileId)];
-  const intermediate=nextDraw && t.format==='SINGLE_ELIMINATION'
-    ? matchId!==JSON.parse(nextDraw).rounds.at(-1)?.matches.at(-1)?.id
-    : nextDraw && matchId!=='gf' && matchId!=='gf-reset';
+  const intermediate=Boolean(nextDraw && matchId!==finalMatchId);
   const drawGuard=nextDraw?' AND #draw = :oldDraw':'';
   const drawNames=nextDraw?{'#draw':'draw'}:{};
   const drawValues=nextDraw?{':draw':nextDraw,':oldDraw':t.draw}:{};
@@ -84,13 +93,17 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
       UpdateExpression:intermediate?(repairingPrematureCompletion?reopenExpression:'SET #draw = :draw, updatedAt = :now'):'SET winnerProfileId = :winner, winnerName = :name, decidedBySub = :sub, decidedByLabel = :label, decidedAt = :now, updatedAt = :now, #status = :completed, resultReason=:reason, resultKind=:kind, runnerUpProfileId=:second, thirdPlaceProfileId=:third'+(nextDraw?', #draw = :draw':''),
       ConditionExpression:condition,
       ExpressionAttributeNames:{'#status':'status',...drawNames},
-      ExpressionAttributeValues:{':ready':'READY',':revision':t.membershipRevision || 0,':paid':'APPROVED',':exempt':'EXEMPT',':now':now,...(repairingPrematureCompletion || !intermediate?{':completed':'COMPLETED'}:{}),...(repairingPrematureCompletion?{':legacyWinner':t.winnerProfileId}:{}),...drawValues,...(intermediate?{}:{':second':podium.runnerUp,':third':podium.thirdPlace,':reason':resultReason.trim(),':kind':resultKind,':winner':winnerProfileId,':name':winnerName,':sub':sub,':label':decidedByLabel})},ReturnValues:'ALL_NEW'}));
+      ExpressionAttributeValues:{...(!repairingPrematureCompletion || intermediate?{':ready':'READY'}:{}),':revision':t.membershipRevision || 0,':paid':'APPROVED',':exempt':'EXEMPT',':now':now,...(repairingPrematureCompletion || !intermediate?{':completed':'COMPLETED'}:{}),...(repairingPrematureCompletion?{':legacyWinner':t.winnerProfileId}:{}),...drawValues,...(intermediate?{}:{':second':podium.runnerUp,':third':podium.thirdPlace,':reason':resultReason.trim(),':kind':resultKind,':winner':winnerProfileId,':name':winnerName,':sub':sub,':label':decidedByLabel})},ReturnValues:'ALL_NEW'}));
     return result.Attributes;
   } catch(error) {
     if((error as Error).name!=='ConditionalCheckFailedException') throw error;
     const latest=await read();
-    const decision=nextDraw && matchId && latest?.draw?JSON.parse(latest.draw).results?.[matchId]:null;
-    if(decision?.winnerId===winnerProfileId && decision.decidedBySub===sub)return latest;
+    if(nextDraw && matchId && latest?.draw){
+      const saved=JSON.parse(latest.draw);
+      const decision=saved.results?.[matchId];
+      if(decision?.winnerId===winnerProfileId && decision.decidedBySub===sub)return latest;
+      if(leagueMatch && resolveBracket(saved).get(matchId)?.winner===winnerProfileId)return latest;
+    }
     if(!nextDraw && sameResult(latest)) return latest;
     throw new Error('El estado del duelo cambió. Actualizá antes de continuar.');
   }

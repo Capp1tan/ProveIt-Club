@@ -70,7 +70,7 @@ function resultPanel(t, profiles, user, onSaved) {
   const details = node('details', '', 'tournament-panel tournament-decision'), summary = node('summary', 'Registrar decisión'); details.append(summary);
   const form = node('form', '', 'duel-result-form'), winner = document.createElement('select'), kind = document.createElement('select'), reason = document.createElement('textarea'); winner.required = true;
   const matchByMatch = ['SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION'].includes(t.format);
-  if (matchByMatch) { details.open = true; summary.textContent = 'Registrar avance de la llave'; }
+  if (matchByMatch) summary.textContent = 'Registrar otra decisión';
   let bracket = null, available = null, finalMatchId = null, match = null;
   if (matchByMatch) {
     try { bracket = JSON.parse(t.draw); } catch {}
@@ -99,6 +99,7 @@ function resultPanel(t, profiles, user, onSaved) {
   }
   updateWinnerChoices();
   match?.addEventListener('change', updateWinnerChoices);
+  winner.dataset.resultWinner = '';
   const winnerLabel = node('label', 'Quién ganó'); winnerLabel.append(winner); form.append(winnerLabel);
   const second = document.createElement('select'), third = document.createElement('select');
   if (!matchByMatch && competitors.length > 2) for (const [select, label] of [[second, 'Segundo puesto (opcional)'], [third, 'Tercer puesto (opcional)']]) {
@@ -209,7 +210,11 @@ export default function TournamentPage() {
     function render(t, { invitations = [], invitationError = false } = {}) {
       if (!alive || !container.isConnected) return;
       clearTimeout(claimDeadlineTimer);
+      const previousBoard = boardNode?.querySelector('.draw-board');
+      const savedScroll = previousBoard?.scrollLeft || 0;
+      const keepBracketFocus = previousBoard?.contains(document.activeElement);
       cleanupDraw();
+      boardNode = null;
       if (t.roomClosed || roomIsClosed(t)) {
         closeChat(); container.replaceChildren(); const closed = node('section', '', 'tournament-panel room-closed');
         closed.append(node('h1', 'La sala está cerrada'), node('p', t.name || 'Torneo finalizado'), node('p', 'Pasaron los cinco minutos posteriores al resultado. La sala y el chat ya no están disponibles. Si reclamaste el cofre a tiempo, quedó guardado en el inventario de tu perfil.'));
@@ -221,8 +226,10 @@ export default function TournamentPage() {
       const animateMatchIds = new Set();
       if (t.draw && currentTournament?.id === t.id && currentTournament.draw) {
         try {
-          const before = JSON.parse(currentTournament.draw).results || {}, after = JSON.parse(t.draw).results || {};
-          for (const matchId of Object.keys(after)) if (!before[matchId]) animateMatchIds.add(matchId);
+          const previous = JSON.parse(currentTournament.draw), next = JSON.parse(t.draw);
+          const before = { ...previous.results, ...previous.roundRobinResults };
+          const after = { ...next.results, ...next.roundRobinResults };
+          for (const matchId of Object.keys(after)) if (!Object.hasOwn(before, matchId)) animateMatchIds.add(matchId);
         } catch {}
       }
       currentTournament = t;
@@ -242,6 +249,7 @@ export default function TournamentPage() {
       if (t.coverPath) void import('../../tournament-cover.js').then(({ tournamentCoverUrl }) => tournamentCoverUrl(t.id)).then((url) => { if (url && hero.isConnected) { const image = node('img'); image.alt = `Portada de ${t.name}`; image.src = url; hero.prepend(image); } }).catch(() => {});
       const lobby = realLobby.render(t, { bracketFocus, invitations, invitationError });
       const controls = attendancePanel(t, { sub: currentUser?.userId, profiles, onChanged: () => refresh(true) });
+      const decision = resultPanel(t, profiles, currentUser, () => void refresh(true));
       if (bracketFocus) {
         const stage = node('section', '', 'tournament-bracket-stage react-bracket-stage'), heading = node('header', '', 'bracket-stage-heading');
         let tournamentTeams = []; try { tournamentTeams = JSON.parse(t.teams || '[]'); } catch {}
@@ -263,24 +271,48 @@ export default function TournamentPage() {
         if (savedDraw) {
           let parsed; try { parsed = JSON.parse(t.draw); } catch {}
           const repairWindowOpen = pendingResultRepair && !roomIsClosed(t) && Number.isFinite(competitionStart(t)) && Date.now() >= competitionStart(t) && allEntriesPaid(t) && t.rosterStatuses?.length && t.rosterStatuses.every((state) => state === 'ACCEPTED');
-          const interactiveDecision = Boolean(parsed && t.format === 'SINGLE_ELIMINATION' && (!t.winnerProfileId && tournamentIsLive(t) || repairWindowOpen) && canDecideResult(t, profiles, currentUser) && allEntriesPaid(t));
-          const chooseWinner = interactiveDecision ? async (matchId, winnerProfileId) => {
+          const interactiveDecision = parsed && (tournamentIsLive(t) || repairWindowOpen)
+            && canDecideResult(t, profiles, currentUser) && allEntriesPaid(t);
+          const knockout = ['SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION'].includes(t.format);
+          const byMatch = knockout || t.format === 'ROUND_ROBIN';
+          const finalMatchId = t.format === 'SINGLE_ELIMINATION' ? parsed?.rounds.at(-1)?.matches.at(-1)?.id
+            : t.format === 'DOUBLE_ELIMINATION'
+              ? (parsed?.rounds.some((round) => round.matches.some((match) => match.id === 'gf-reset')) ? 'gf-reset' : 'gf')
+              : null;
+          const chooseWinner = interactiveDecision ? async (matchId, winnerProfileId, button) => {
             if (matchSaving) return;
+            if (!byMatch && t.format !== 'DUEL') {
+              const select = decision?.querySelector('[data-result-winner]');
+              if (select) {
+                decision.open = true;
+                select.value = winnerProfileId;
+                select.focus();
+              }
+              return;
+            }
+            const closesTournament = !byMatch || matchId === finalMatchId;
+            const name = parsed.order.find((player) => player.id === winnerProfileId)?.name || 'este competidor';
+            if (closesTournament && !window.confirm(`¿Confirmar a ${name} como ganador del torneo?`)) return;
             matchSaving = true;
+            button.disabled = true;
             try {
-              const saved = await recordClubDuelResult(t.id, winnerProfileId, '', 'NORMAL', null, null, matchId);
-              const savedDraw = JSON.parse(saved?.draw || '{}');
-              const finalMatchId = parsed.rounds.at(-1)?.matches.at(-1)?.id;
-              const confirmed = matchId === finalMatchId ? saved?.winnerProfileId === winnerProfileId : savedDraw.results?.[matchId]?.winnerId === winnerProfileId;
-              if (!confirmed) throw new Error('No pudimos confirmar el avance. Actualizá la sala e intentá de nuevo.');
+              const saved = await recordClubDuelResult(t.id, winnerProfileId, '', 'NORMAL', null, null, byMatch ? matchId : null);
+              const confirmed = closesTournament ? saved?.winnerProfileId === winnerProfileId
+                : resolveBracket(JSON.parse(saved?.draw || '{}')).get(matchId)?.winner === winnerProfileId;
+              if (!confirmed) throw new Error('No pudimos confirmar el resultado. Actualizá la sala e intentá de nuevo.');
               setError('');
               await refresh(true);
             } catch (cause) { setError(cause?.message || 'No pudimos guardar el resultado.'); }
-            finally { matchSaving = false; }
+            finally { matchSaving = false; button.disabled = false; }
           } : undefined;
           if (parsed) { const board = drawBoard(parsed, { winnerId: pendingResultRepair ? null : t.winnerProfileId, statusText: pendingResultRepair ? 'Resultado incompleto · continuá la llave' : hasManualDraw(t) && !t.winnerProfileId ? 'Cruces elegidos' : undefined, playerButton: teamButton, selfPlayer: (profileId) => (teamsById.get(profileId)?.memberIds || [profileId]).some((memberId) => owner(profiles.get(memberId)) === currentUser?.userId), onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
           if (lobby.childElementCount) container.append(lobby);
           container.append(stage);
+          const currentBoard = boardNode?.querySelector('.draw-board');
+          if (currentBoard) {
+            currentBoard.scrollLeft = savedScroll;
+            if (keepBracketFocus) currentBoard.focus({ preventScroll: true });
+          }
           if (boardNode && winnerJustRecorded) animateWinner(boardNode, t.winnerProfileId);
           else if (boardNode && drawJustCreated && !hasManualDraw(t)) void animateDraw(t, boardNode, currentUser?.userId);
           if (controls) container.append(controls);
@@ -306,7 +338,7 @@ export default function TournamentPage() {
       if (savedDraw) {
         try { const audit = drawAudit(t); if (audit) container.append(audit); } catch {}
       }
-      const decision = resultPanel(t, profiles, currentUser, () => void refresh(true)); if (decision) container.append(decision);
+      if (decision) container.append(decision);
       const chestClaim = chestClaimPanel(t, currentUser, profiles); if (chestClaim) container.append(chestClaim);
       if (t.status === 'COMPLETED') container.append(judgeComments(t.id));
       if (t.judgeIds?.length || currentUser?.userId === t.createdBySub) {

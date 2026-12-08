@@ -73,5 +73,31 @@ console.log(checks+' comprobaciones correctas: asistencia, reloj, permisos, sort
   const db={send:async command=>{const a=command.input;if(command.constructor.name==='GetCommand')return {Item:structuredClone(a.TableName==='qa-tournaments'?row:{id:a.Key.id,owner:'user-'+a.Key.id+'::test'})};if(command.constructor.name==='UpdateCommand'){if(a.ExpressionAttributeValues[':previous']!==row.membershipRevision){const e=new Error('race');e.name='ConditionalCheckFailedException';throw e;}writes++;const v=a.ExpressionAttributeValues;row={...row,status:v[':s'],draw:v[':d'],competitionState:v[':cs'],membershipRevision:v[':next'],updatedAt:v[':now']};return {};}throw new Error('unexpected command');}};
   const results=await Promise.all(['a','b'].map(id=>competitionAction(db,'user-'+id,{tournamentId:row.id,action:'DRAW_FINISH'})));
   ok(writes,1);ok(results[0].draw,results[1].draw);ok(results[0].competitionState,results[1].competitionState);ok(row.membershipRevision,11);console.log('Concurrencia correcta: dos clientes, una escritura y una única llave compartida.');
+  const {recordDuelResult}=require('../amplify/functions/respond-invitation/result.ts');
+  const {resolveBracket}=require('../shared/tournament-bracket.ts');
+  row={...row,format:'ROUND_ROBIN',draw:deterministic({...t,format:'ROUND_ROBIN'}),status:'READY',
+    winnerProfileId:undefined,arbitrationMode:'JUDGES',competitionState:JSON.stringify({startAt:new Date(now-1000).toISOString()})};
+  const resultDb={send:async command=>{
+    const a=command.input;
+    if(command.constructor.name==='GetCommand')return {Item:structuredClone(a.TableName==='qa-tournaments'?row:{id:a.Key.id,nickname:'Juez',owner:'user-judge::test'})};
+    const v=a.ExpressionAttributeValues;
+    if(v[':oldDraw'])ok(v[':oldDraw'],row.draw);
+    row={...row,...(v[':draw']?{draw:v[':draw']}:{}),...(v[':winner']?{winnerProfileId:v[':winner'],status:'COMPLETED',decidedBySub:v[':sub']}:{}),updatedAt:v[':now']};
+    return {Attributes:structuredClone(row)};
+  }};
+  const matchId='rr1-1',match=resolveBracket(JSON.parse(row.draw)).get(matchId);
+  const record=(sub,winner,matchId)=>recordDuelResult(resultDb,sub,row.id,winner,'','NORMAL',undefined,undefined,matchId);
+  await assert.rejects(()=>record('org',match.left,matchId),/juez designado/);
+  const leagueSaved=await record('user-judge',match.left,matchId);
+  ok(leagueSaved.status,'READY');ok(leagueSaved.winnerProfileId,undefined);
+  ok(JSON.parse(leagueSaved.draw).roundRobinResults[matchId],0);
+  ok(resolveBracket(JSON.parse(leagueSaved.draw)).get(matchId).winner,match.left);
+  ok((await record('user-judge',match.left,matchId)).draw,leagueSaved.draw);
+  await assert.rejects(()=>record('user-judge',match.right,matchId),/ya tiene un resultado/);
+  await assert.rejects(()=>record('user-judge','b','rr1-1-inexistente'),/encuentro disponible/);
+  const leagueEnd=await record('user-judge',match.left);
+  ok(leagueEnd.status,'COMPLETED');ok(leagueEnd.draw,leagueSaved.draw);
+  console.log('Todos contra todos: arbitraje, resultado por cruce, reintento y cierre independiente verificados.');
+
  }finally{[process.env.TOURNAMENT_TABLE_NAME,process.env.PROFILE_TABLE_NAME]=savedEnv;}
 })().catch(e=>{console.error(e);process.exitCode=1;});
