@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { homeActivity, latestChampion } from '../../../shared/home-activity.ts';
@@ -9,11 +9,12 @@ import { viewClubProfile } from '../../community-api.js';
 import { loadWinnerGallery } from '../../community-gallery.js';
 import { leagueEmblem } from '../../league-emblems.js';
 import WinnerGallery from '../components/WinnerGallery.jsx';
+import HeroBracketDemo from '../components/HeroBracketDemo.jsx';
 import './HomePage.css';
 
 const slides = [
   {
-    poster: '/carousel/llave-pana.webp',
+    bracket: true,
     alt: 'Llave de eliminación directa con ocho participantes. Pana avanza desde cuartos y le gana la final a Vera.',
   },
   { src: '/carousel/padel-1600.webp', alt: 'Amigos jugando pádel en una cancha techada.' },
@@ -21,43 +22,12 @@ const slides = [
   { src: '/carousel/cartas-1600.webp', alt: 'Amigos jugando a las cartas junto a un mate.' },
 ];
 const PHOTO_DURATION = 2_700;
-const CLIP_FALLBACK = 16_000;
 const leagues = [
   { name: 'Principiante', detail: 'Desde 25 PP · 3 divisiones', emblem: leagueEmblem(0) },
   { name: 'Ascendente', detail: 'Desde 200 PP · 3 divisiones', emblem: leagueEmblem(1) },
   { name: 'Maestro', detail: 'Desde 1.000 PP · 3 divisiones', emblem: leagueEmblem(2) },
   { name: 'Élite', detail: 'Desde 6.000 PP · acceso muy difícil', emblem: leagueEmblem(3) },
 ];
-
-function BracketSlide({ clip, active, preload, play, replay, onFinish }) {
-  const video = useRef(null);
-  const [source, setSource] = useState();
-
-  useEffect(() => {
-    if (!preload || source) return;
-    let alive = true;
-    void import('../media/llave-demostracion.mp4?inline').then(({ default: url }) => {
-      if (alive) setSource(url);
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [preload, source]);
-
-  useEffect(() => { video.current.currentTime = 0; }, [replay]);
-
-  useEffect(() => {
-    const player = video.current;
-    if (!active) {
-      player.pause();
-      if (player.currentTime) player.currentTime = 0;
-    } else if (play && source) {
-      void player.play().catch(() => {});
-    } else {
-      player.pause();
-    }
-  }, [active, play, source, replay]);
-
-  return <video ref={video} className={active ? 'is-active' : ''} src={source} poster={clip.poster} muted playsInline preload="none" onEnded={onFinish} onError={play ? onFinish : undefined} />;
-}
 
 function Trophy() {
   return <span className="react-trophy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v7a4 4 0 0 1-8 0ZM8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4M12 14v6m-5 1h10" /></svg></span>;
@@ -179,11 +149,10 @@ export default function HomePage() {
   }, [revealed]);
 
   useEffect(() => {
-    if (!canRotate) return undefined;
-    const advance = clipActive ? finishClip : () => moveSlide(1);
-    const timer = window.setTimeout(advance, clipActive ? CLIP_FALLBACK : PHOTO_DURATION);
+    if (!canRotate || clipActive) return undefined;
+    const timer = window.setTimeout(() => moveSlide(1), PHOTO_DURATION);
     return () => window.clearTimeout(timer);
-  }, [slide, clipActive, canRotate, replay, finishClip, moveSlide]);
+  }, [slide, clipActive, canRotate, moveSlide]);
 
   useEffect(() => {
     if (status !== 'signed-in') {
@@ -218,8 +187,8 @@ export default function HomePage() {
     <main className="react-home">
       <section className="react-hero" aria-label="Desafíos entre amigos">
         <div className="react-hero-images" aria-hidden="true">
-          {slides.map((item, index) => item.poster
-            ? <BracketSlide key={item.poster} clip={item} active={clipActive} preload={!reducedMotion || replay > 0} play={clipActive && canRotate} replay={replay} onFinish={finishClip} />
+          {slides.map((item, index) => item.bracket
+            ? <HeroBracketDemo key={clipActive ? `llave-${replay}` : 'llave-inactiva'} active={clipActive} play={clipActive && canRotate} onFinish={finishClip} />
             : <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" loading="lazy" />)}
         </div>
         <div className="react-hero-copy">
@@ -228,7 +197,7 @@ export default function HomePage() {
           <p>Poné las reglas, invitá a tus rivales y armá el desafío.</p>
           <div className="react-hero-actions">
             <Link className="react-primary" to="/crear-torneo">Crear torneo <span aria-hidden="true">↗</span></Link>
-            <button className="react-secondary" type="button" onClick={replayClip}>Ver el video</button>
+            <button className="react-secondary" type="button" onClick={replayClip}>Ver la llave</button>
             {(!reducedMotion || (clipActive && replay > 0)) && (
               <button className="react-hero-pause" type="button" onClick={() => setPaused((value) => !value)}>
                 {paused ? 'Reanudar carrusel' : 'Pausar carrusel'}

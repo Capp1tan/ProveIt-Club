@@ -120,8 +120,7 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   width: 20px;
   height: 20px;
   transform: translate(-50%, -50%);
-  pointer-events: auto;
-  cursor: pointer;
+  pointer-events: none;
 }
 .react-ladder-zoom-point::before {
   content: '';
@@ -140,7 +139,7 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   align-items: center;
   gap: 5px;
   min-width: 76px;
-  max-width: clamp(99px, 11cqw, 147px);
+  width: clamp(84px, 10.2cqw, 145px);
   min-height: 30px;
   padding: 4px 6px 4px 4px;
   border: 1px solid var(--site-line);
@@ -154,7 +153,6 @@ html[data-theme="light"] .react-ladder-zoom-scene {
 .react-ladder-zoom-player-copy { display: grid; gap: 1px; min-width: 0; line-height: 1.17; }
 .react-ladder-zoom-player-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(.62rem, .94cqw, .8rem); }
 .react-ladder-zoom-player-copy small { white-space: nowrap; color: var(--site-muted); font-size: clamp(.58rem, .84cqw, .69rem); }
-.react-ladder-zoom-tied { color: var(--zoom-violet); font-size: .58rem; font-weight: 700; }
 .react-ladder-zoom-you {
   position: absolute;
   left: 6px;
@@ -166,10 +164,8 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   font-size: .61rem;
   font-weight: 800;
 }
-.react-ladder-zoom-player.is-compact:not(:is(:hover, :focus-visible, .is-current, .is-selected)) .react-ladder-zoom-player-card { visibility: hidden; }
-.react-ladder-zoom-player:is(.is-current, .is-selected) .react-ladder-zoom-player-card,
-.react-ladder-zoom-player:is(.is-current, .is-selected) .react-ladder-zoom-point::before { border-color: var(--zoom-gold); }
-.react-ladder-zoom-player:focus-visible :is(.react-ladder-zoom-player-card, .react-ladder-zoom-point::before) { outline: 2px solid var(--zoom-violet); outline-offset: 3px; }
+.react-ladder-zoom-player:is(.is-current, .is-selected) .react-ladder-zoom-player-card { border-color: var(--zoom-gold); }
+.react-ladder-zoom-player:focus-visible .react-ladder-zoom-player-card { outline: 2px solid var(--zoom-violet); outline-offset: 3px; }
 
 @media (max-width: 900px) {
   .react-ladder-zoom-swipe { display: block; }
