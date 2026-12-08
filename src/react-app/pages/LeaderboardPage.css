@@ -24,3 +24,119 @@
 .react-ladder-pagination button:disabled { opacity: .48; cursor: not-allowed; }
 .react-ladder-footnote { margin: 18px 0 0; color: var(--site-muted); font-size: 12px; line-height: 1.6; }
 @media(max-width:640px) { .react-ladder-heading { align-items: start; } .react-ladder-toolbar { align-items: stretch; flex-direction: column; } .react-ladder-toolbar label { align-items: stretch; flex-direction: column; } .react-ladder-toolbar select { width: 100%; } .react-ladder-table { min-width: 680px; } }
+
+.react-ladder-explorer { margin-bottom: 32px; }
+.react-ladder-map-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+.react-ladder-map-controls h2 { margin: 0; scroll-margin-top: 115px; font-size: 1.25rem; }
+.react-ladder-map-controls nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.react-ladder-map-controls button {
+  padding: 7px 11px;
+  border: 1px solid var(--site-line);
+  border-radius: 8px;
+  color: var(--site-text);
+  background: var(--site-panel);
+  font: inherit;
+  font-size: .82rem;
+  cursor: pointer;
+}
+.react-ladder-map-controls button[aria-pressed="true"] { border-color: var(--site-accent); background: var(--site-raised); }
+.react-ladder-map-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 278px); align-items: start; gap: clamp(16px, 3vw, 40px); }
+
+.react-ladder-map {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  min-width: 0;
+  border-radius: 16px;
+  color: #eff1f8;
+  background: #131723;
+}
+.react-ladder-terrain { position: absolute; left: 0; display: block; width: 100%; height: auto; pointer-events: none; mask-image: radial-gradient(ellipse 78% 70% at 50% 50%, #000 62%, transparent 100%); }
+.react-ladder-map.is-zoomed .react-ladder-terrain { mask-image: none; }
+.react-ladder-map.is-zoomed::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#131723 0%, transparent 13%, transparent 86%, #131723);
+}
+.react-ladder-map-label {
+  position: absolute;
+  z-index: 1;
+  transform: translateY(-50%);
+  padding: .15em .3em;
+  margin-left: -.3em;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: clamp(1.05rem, 4.5cqw, 2.3rem);
+  font-weight: 750;
+  color: inherit;
+  background: #131723a6;
+  cursor: zoom-in;
+}
+.react-ladder-map-label:hover { background: #26233a; }
+.react-ladder-map-label:focus-visible, .react-ladder-reward summary:focus-visible { outline: 2px solid #c3b4ff; outline-offset: 3px; }
+.react-ladder-reward { position: absolute; z-index: 3; width: max-content; transform: translate(-50%, -50%); }
+.react-ladder-reward[open] { z-index: 5; }
+.react-ladder-reward summary {
+  border: 1px solid #d4b46b;
+  border-radius: 20px;
+  padding: 3px 9px;
+  background: #171a23;
+  color: #f2d38a;
+  font-size: clamp(.68rem, 2cqw, .88rem);
+  font-weight: 650;
+  cursor: pointer;
+}
+.react-ladder-reward p {
+  position: absolute;
+  inset: calc(100% + 6px) auto auto 50%;
+  transform: translateX(-50%);
+  width: min(200px, 52cqw);
+  margin: 0;
+  border: 1px solid #8a7650;
+  border-radius: 9px;
+  background: #171a23;
+  padding: 8px 10px;
+  font-size: .75rem;
+  line-height: 1.45;
+  box-shadow: 0 6px 20px #0008;
+}
+.react-ladder-checkpoint, .react-ladder-dot { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+.react-ladder-checkpoint {
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: clamp(18px, 5cqw, 30px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #9383bf;
+  background: #252238;
+  font-size: clamp(.64rem, 2.1cqw, .85rem);
+  font-weight: 700;
+}
+.react-ladder-dot { z-index: 1; width: 6px; height: 6px; border-radius: 50%; background: #c1aff6; box-shadow: 0 0 0 1px #171728; }
+.react-ladder-dot.is-selected { z-index: 4; width: 11px; height: 11px; background: #ffe7a7; box-shadow: 0 0 0 3px #211b34, 0 0 0 5px #cfb9ff; }
+
+.react-ladder-leaders { position: sticky; top: 108px; padding: 16px; border: 1px solid var(--site-line); border-radius: 14px; background: var(--site-panel); }
+.react-ladder-leaders h3 { margin: 0 0 12px; font-size: 1rem; }
+.react-ladder-leaders ol { margin: 0; padding: 0; list-style: none; }
+.react-ladder-leaders li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--site-line); font-size: .85rem; }
+.react-ladder-leaders small { display: block; margin-top: 2px; color: var(--site-muted); }
+.react-ladder-leaders a { color: var(--site-text); font-weight: 700; overflow-wrap: anywhere; }
+.react-ladder-leaders p, .react-ladder-leader-rank { color: var(--site-muted); font-size: .8rem; }
+.react-ladder-leaders li:first-child .react-ladder-leader-rank { color: #c4a35d; }
+.react-ladder-leaders strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.react-ladder-map-player { padding-top: 10px; border-top: 1px solid var(--site-line); }
+.react-ladder-map-player label { display: grid; gap: 6px; font-size: .85rem; }
+.react-ladder-map-player select { min-width: 0; padding: 8px; border: 1px solid var(--site-line); border-radius: 8px; background: var(--site-raised); color: var(--site-text); font: inherit; }
+@media (max-width: 740px) {
+  .react-ladder-map-layout { grid-template-columns: minmax(0, 1fr); }
+  .react-ladder-leaders { position: static; grid-row: 1; }
+}
+.react-ladder-table-link { display: inline-block; margin-top: 12px; font-size: .8rem; }
+#ladder-clasificacion { scroll-margin-top: 115px; }
+.react-ladder-terrain { max-width: none; }
