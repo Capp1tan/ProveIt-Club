@@ -64,8 +64,7 @@ html[data-theme="light"] .react-ladder-map {
   pointer-events: none;
   mask-image: radial-gradient(ellipse 72% 68% at center, #000 69%, transparent 100%);
 }
-.react-ladder-map.is-zoomed .react-ladder-art-window { mask-image: radial-gradient(ellipse 77% 82% at center, #000 65%, transparent 100%); }
-.react-ladder-terrain { position: absolute; background: var(--ladder-art) center / 100% 100% no-repeat; }
+.react-ladder-terrain { position: absolute; inset: 0; background: var(--ladder-art) center / 100% 100% no-repeat; }
 .react-ladder-map-label {
   position: absolute;
   z-index: 1;
@@ -120,7 +119,6 @@ html[data-theme="light"] .react-ladder-map {
   color: var(--site-text);
   box-shadow: 0 10px 30px #0004, 0 0 24px color-mix(in srgb, var(--map-gold) 22%, transparent);
 }
-.react-ladder-map.is-zoomed .react-ladder-prize-card { --prize-width: clamp(112px, 27cqw, 210px); }
 .react-ladder-prize-photo {
   display: grid;
   place-items: center;
@@ -138,40 +136,6 @@ html[data-theme="light"] .react-ladder-map {
 .react-ladder-prize-copy span { font-size: clamp(.57rem, 1.35cqw, .76rem); color: var(--map-gold); font-weight: 720; }
 .react-ladder-prize-copy strong { font-size: clamp(.71rem, 2cqw, 1.12rem); line-height: 1.18; overflow-wrap: anywhere; }
 
-.react-ladder-checkpoint, .react-ladder-player-pin { position: absolute; transform: translate(-50%, -50%); }
-.react-ladder-checkpoint {
-  z-index: 1;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 1px solid var(--site-accent);
-  pointer-events: none;
-}
-.react-ladder-checkpoint-copy {
-  position: absolute;
-  bottom: calc(100% + 15px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 7px;
-  border-radius: 7px;
-  border: 1px solid var(--site-line);
-  background: var(--site-panel);
-  color: var(--site-text);
-  white-space: nowrap;
-  font-size: clamp(.63rem, 2cqw, .83rem);
-  line-height: 1;
-}
-.react-ladder-player-pin {
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
 .react-ladder-avatar {
   flex: none;
   position: relative;
@@ -189,42 +153,6 @@ html[data-theme="light"] .react-ladder-map {
   font-weight: 720;
 }
 .react-ladder-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.react-ladder-player-pin .react-ladder-avatar {
-  width: clamp(20px, 4.8cqw, 35px);
-  height: clamp(20px, 4.8cqw, 35px);
-  border: 1.5px solid var(--site-panel);
-  box-shadow: 0 2px 7px #0006;
-}
-.react-ladder-player-pin .react-ladder-avatar + .react-ladder-avatar { margin-left: -7px; }
-.react-ladder-player-pin:is(.is-selected, .is-current) .react-ladder-avatar:first-child { border-color: var(--map-gold); }
-.react-ladder-player-pin:is(:hover, :focus-visible, .is-selected) { z-index: 4; }
-.react-ladder-tie-count {
-  margin-left: -4px;
-  z-index: 1;
-  padding: 2px 4px;
-  border-radius: 8px;
-  background: var(--site-panel);
-  color: var(--site-text);
-  font-size: .62rem;
-  font-weight: 700;
-}
-.react-ladder-pin-caption {
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 4px);
-  transform: translateX(-50%);
-  display: none;
-  width: max-content;
-  max-width: min(200px, 58cqw);
-  overflow-wrap: anywhere;
-  padding: 4px 7px;
-  border: 1px solid var(--site-line);
-  border-radius: 7px;
-  color: var(--site-text);
-  background: var(--site-panel);
-  font-size: .68rem;
-}
-.react-ladder-player-pin:is(:hover, :focus-visible) .react-ladder-pin-caption { display: block; }
 
 .react-ladder-leaders { position: sticky; top: 108px; padding: 16px; border: 1px solid var(--site-line); border-radius: 14px; background: var(--site-panel); }
 .react-ladder-leaders h3 { margin: 0 0 12px; font-size: 1rem; }

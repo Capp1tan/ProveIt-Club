@@ -4,37 +4,20 @@ import { mapLeagueOptions } from './ladder-league-options.js';
 export const mapWidth = 887;
 export const mapHeight = 1774;
 
-// Coordinates follow the center of the trail shared by the two illustrations.
-const terrain = [
-  {
-    bounds: [1290, 1774], label: [61, 1468], reward: [727, 1345],
-    path: [[518, 1720], [495, 1675], [451, 1618], [485, 1570], [553, 1535], [639, 1500], [695, 1460], [704, 1441], [652, 1411], [555, 1388], [471, 1370]],
-    checkpoints: [2, 4, 6],
-  },
-  {
-    bounds: [866, 1440], label: [61, 1087], reward: [711, 916],
-    path: [[471, 1370], [524, 1345], [534, 1330], [472, 1310], [340, 1286], [259, 1260], [251, 1249], [325, 1227], [533, 1185], [654, 1155], [680, 1140], [639, 1126], [500, 1105], [432, 1095], [424, 1081], [499, 1053], [663, 1014], [696, 999], [660, 983], [552, 963], [460, 945]],
-    checkpoints: [0, 6, 14],
-  },
-  {
-    bounds: [355, 1010], label: [61, 602], reward: [733, 437],
-    path: [[460, 945], [351, 906], [352, 884], [291, 855], [214, 828], [210, 815], [266, 783], [280, 766], [390, 730], [510, 729], [538, 712], [548, 690], [646, 665], [700, 639], [671, 613], [587, 583], [506, 564], [503, 551], [572, 522], [577, 514], [500, 492], [403, 477]],
-    checkpoints: [0, 8, 16],
-  },
-  {
-    bounds: [95, 525], label: [61, 279], reward: [737, 243],
-    path: [[403, 477], [369, 465], [458, 442], [488, 416], [527, 368], [551, 321], [565, 290], [581, 280]],
-    checkpoints: [0, 3, 5],
-  },
+const overviewPositions = [
+  { label: [61, 1468], reward: [727, 1345] },
+  { label: [61, 1087], reward: [711, 916] },
+  { label: [61, 602], reward: [733, 437] },
+  { label: [61, 279], reward: [737, 243] },
 ];
-export const mapLeagues = terrain.map((region, index) => {
-  const divisions = ranks.filter((rank) => rank.categoryIndex === index);
-  const checkpoints = divisions.map((rank, division) => ({ ...rank, vertex: region.checkpoints[division] }));
+
+export const mapLeagues = mapLeagueOptions.map((league, index) => {
+  const checkpoints = ranks.filter((rank) => rank.categoryIndex === index);
   return {
-    ...region,
+    ...overviewPositions[index],
+    ...league,
     checkpoints,
-    ...mapLeagueOptions[index],
-    start: index === 0 ? 0 : divisions[0].minimum,
+    start: index === 0 ? 0 : checkpoints[0].minimum,
     end: ranks.find((rank) => rank.categoryIndex === index + 1)?.minimum,
   };
 });

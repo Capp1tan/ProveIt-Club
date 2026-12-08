@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { clubLeaderboard, communityAction } from '../../community-api.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import LadderMap from './LadderMap.jsx';
+import LadderZoom from './LadderZoom.jsx';
 import LadderAvatar from './LadderAvatar.jsx';
 import { mapLeagues } from './ladder-map-data.js';
 import './LeaderboardPage.css';
@@ -137,8 +138,10 @@ export default function LeaderboardPage() {
           {mapLeagues.map(({ name }) => <button type="button" key={name} aria-pressed={zoom?.name === name} onClick={() => changeLeague(name)}>{name}</button>)}
         </nav>
       </div>
-      <div className="react-ladder-map-layout">
-        <LadderMap league={zoom} onLeagueChange={(name) => changeLeague(name, true)} rows={mapPlayers} selectedId={selectedId} onSelectPlayer={setSelectedId} currentId={profile?.id} prizes={prizes} />
+      <div className={`react-ladder-map-layout${zoom ? ' is-league-view' : ''}`}>
+        {zoom
+          ? <LadderZoom key={zoom.id} league={zoom} rows={mapPlayers} selectedId={selectedId} onSelectPlayer={setSelectedId} currentId={profile?.id} prize={prizes?.find((item) => item.leagueId === zoom.id)} />
+          : <LadderMap onLeagueChange={(name) => changeLeague(name, true)} prizes={prizes} />}
         <aside className="react-ladder-leaders" aria-labelledby="ladder-top-title">
           <h3 id="ladder-top-title">Top 3 del club</h3>
           {top?.length ? <ol>{top.map((row) => <li key={row.profileId}>

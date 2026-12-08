@@ -1,0 +1,179 @@
+.react-ladder-map-layout.is-league-view { display: block; }
+.react-ladder-map-layout.is-league-view .react-ladder-leaders {
+  position: static;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(225px, 2fr);
+  align-items: start;
+  gap: 8px 24px;
+  margin-top: 16px;
+}
+.react-ladder-map-layout.is-league-view .react-ladder-leaders h3 { grid-column: 1 / -1; margin-bottom: 0; }
+.react-ladder-map-layout.is-league-view .react-ladder-map-player { padding-top: 0; border-top: 0; }
+.react-ladder-map-layout.is-league-view .react-ladder-table-link { grid-column: 1 / -1; justify-self: start; }
+.react-ladder-zoom-swipe { display: none; margin: 0 0 8px; color: var(--site-muted); font-size: .76rem; }
+.react-ladder-zoom-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-color: var(--site-line) transparent;
+  overscroll-behavior-x: contain;
+  border-radius: 12px;
+}
+.react-ladder-zoom-scroll:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 3px; }
+.react-ladder-zoom-scene {
+  --zoom-violet: #d8bbff;
+  --zoom-route-outline: #38235b;
+  --zoom-violet-deep: #38235b;
+  --zoom-gold: #efd08c;
+  --zoom-surface: #151c2aed;
+  --zoom-prize-surface: #181e2a;
+  position: relative;
+  isolation: isolate;
+  min-width: 790px;
+  container-type: inline-size;
+  color: var(--site-text);
+  background: var(--site-bg);
+}
+html[data-theme="light"] .react-ladder-zoom-scene {
+  --zoom-violet: #6242a4;
+  --zoom-route-outline: #fdf5ff;
+  --zoom-violet-deep: #efe7ff;
+  --zoom-gold: #875d23;
+  --zoom-surface: #fdfaf4ef;
+  --zoom-prize-surface: #fffaf1;
+}
+.react-ladder-zoom-terrain, .react-ladder-zoom-lines { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.react-ladder-zoom-terrain { mask-image: radial-gradient(ellipse 77% 88% at 51% 50%, black 65%, transparent 100%); }
+.react-ladder-zoom-lines { overflow: visible; fill: none; }
+.react-ladder-zoom-prize-link { stroke: var(--zoom-gold); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.react-ladder-zoom-player-link { stroke: var(--zoom-violet); stroke-width: 1; opacity: .65; }
+
+.react-ladder-zoom-milestone {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  transform: translate(-19px, calc(-100% - 8px));
+  color: var(--site-text);
+  white-space: nowrap;
+}
+.react-ladder-zoom-milestone strong {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(32px, 3.6cqw, 49px);
+  aspect-ratio: 1;
+  border: 2px solid var(--zoom-violet);
+  border-radius: 50%;
+  background: var(--zoom-violet-deep);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zoom-violet) 24%, transparent), 0 4px 11px #100b2647;
+  color: var(--zoom-violet);
+  font-size: clamp(.84rem, 1.85cqw, 1.35rem);
+  line-height: 1;
+}
+.react-ladder-zoom-milestone > span, .react-ladder-zoom-origin {
+  padding: 4px 9px;
+  border: 1px solid var(--site-line);
+  border-radius: 7px;
+  background: var(--zoom-surface);
+  font-size: clamp(.66rem, 1.05cqw, .84rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.react-ladder-zoom-milestone > span { margin-left: -4px; padding-left: 10px; }
+.react-ladder-zoom-origin { position: absolute; transform: translate(-50%, 4px); }
+
+.react-ladder-zoom-prize {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 5px;
+  width: clamp(116px, 14cqw, 204px);
+  padding: clamp(9px, 1.05cqw, 15px);
+  border: 1px solid var(--zoom-gold);
+  border-radius: 12px;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--zoom-gold) 12%, var(--zoom-prize-surface)), var(--zoom-prize-surface) 70%);
+  box-shadow: 0 9px 28px #2320364a, 0 0 18px color-mix(in srgb, var(--zoom-gold) 22%, transparent);
+}
+.react-ladder-zoom-prize > span { font-size: clamp(.59rem, .9cqw, .72rem); font-weight: 750; color: var(--zoom-gold); text-transform: uppercase; letter-spacing: .065em; }
+.react-ladder-zoom-prize > strong { font-size: clamp(.83rem, 1.66cqw, 1.3rem); line-height: 1.14; overflow-wrap: anywhere; }
+.react-ladder-zoom-prize > div { position: relative; margin-top: 4px; aspect-ratio: 1.12; }
+.react-ladder-zoom-prize img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
+.react-ladder-zoom-player {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  pointer-events: none;
+  outline: none;
+}
+.react-ladder-zoom-player:is(:hover, :focus-visible, .is-current, .is-selected) { z-index: 4; }
+.react-ladder-zoom-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.react-ladder-zoom-point::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--zoom-violet);
+  border-radius: 50%;
+  background: var(--zoom-violet-deep);
+  box-shadow: 0 0 0 1px var(--zoom-route-outline);
+}
+.react-ladder-zoom-player-card {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 76px;
+  max-width: clamp(99px, 11cqw, 147px);
+  min-height: 30px;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--site-line);
+  border-radius: 8px;
+  background: var(--zoom-surface);
+  box-shadow: 0 3px 9px #16172e36;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.react-ladder-zoom-player-card .react-ladder-avatar { width: clamp(21px, 2.4cqw, 33px); height: clamp(21px, 2.4cqw, 33px); }
+.react-ladder-zoom-player-copy { display: grid; gap: 1px; min-width: 0; line-height: 1.17; }
+.react-ladder-zoom-player-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(.62rem, .94cqw, .8rem); }
+.react-ladder-zoom-player-copy small { white-space: nowrap; color: var(--site-muted); font-size: clamp(.58rem, .84cqw, .69rem); }
+.react-ladder-zoom-tied { color: var(--zoom-violet); font-size: .58rem; font-weight: 700; }
+.react-ladder-zoom-you {
+  position: absolute;
+  left: 6px;
+  bottom: calc(100% + 3px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--zoom-gold);
+  color: var(--zoom-prize-surface);
+  font-size: .61rem;
+  font-weight: 800;
+}
+.react-ladder-zoom-player.is-compact:not(:is(:hover, :focus-visible, .is-current, .is-selected)) .react-ladder-zoom-player-card { visibility: hidden; }
+.react-ladder-zoom-player:is(.is-current, .is-selected) .react-ladder-zoom-player-card,
+.react-ladder-zoom-player:is(.is-current, .is-selected) .react-ladder-zoom-point::before { border-color: var(--zoom-gold); }
+.react-ladder-zoom-player:focus-visible :is(.react-ladder-zoom-player-card, .react-ladder-zoom-point::before) { outline: 2px solid var(--zoom-violet); outline-offset: 3px; }
+
+@media (max-width: 900px) {
+  .react-ladder-zoom-swipe { display: block; }
+}
+@media (max-width: 600px) {
+  .react-ladder-map-layout.is-league-view .react-ladder-leaders { grid-template-columns: 1fr; }
+}
