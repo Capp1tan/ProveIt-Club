@@ -1,54 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildBracket, resolveBracket } from '../../../shared/tournament-bracket';
 
-const players = ['Pana', 'Vera', 'Luz', 'Leo', 'Mora', 'Sol', 'Fran', 'Nico'].map((name) => ({ id: name, name }));
+const players = ['Pana', 'Vera', 'Nico', 'Leo'].map((name) => ({ id: name, name }));
 const draw = buildBracket('SINGLE_ELIMINATION', players);
-const decisions = [
-  {},
-  { 'w1-1': 'Pana', 'w1-2': 'Leo', 'w1-3': 'Vera', 'w1-4': 'Luz' },
-  { 'w2-1': 'Pana', 'w2-2': 'Vera' },
-  { 'w3-1': 'Pana' },
+const semifinalResults = { 'w1-1': { winnerId: 'Pana' }, 'w1-2': { winnerId: 'Vera' } };
+const frames = [
+  resolveBracket(draw),
+  resolveBracket({ ...draw, results: semifinalResults }),
+  resolveBracket({ ...draw, results: { ...semifinalResults, 'w2-1': { winnerId: 'Pana' } } }),
 ];
-const rounds = ['Cuartos', 'Semifinales', 'Final'];
-const columns = [30, 246, 462];
+
+const columns = [16, 224, 432];
+const roundTitles = ['Semifinales', 'Final', 'Campeón'];
 const cardWidth = 148;
-const rowHeight = 27;
-const rowTop = (match, row) => match.y + (row === 0 ? -rowHeight - 2 : 2);
-const rowCenter = (match, row) => rowTop(match, row) + rowHeight / 2;
-const matches = new Map(draw.rounds.flatMap((round, roundIndex) => round.matches.map((match, index) => [
-  match.id,
-  { ...match, roundIndex, x: columns[roundIndex], y: 65 + ((index + .5) * 2 ** roundIndex - .5) * 89 },
-])));
-const links = [...matches.values()].flatMap((target) => [target.left, target.right].flatMap((slot, index) => {
-  if (!slot?.source) return [];
-  const source = matches.get(slot.source);
-  const x = source.x + cardWidth;
-  const endY = rowCenter(target, index);
-  const middle = (x + target.x) / 2;
-  const upper = rowCenter(source, 0);
-  const lower = rowCenter(source, 1);
-  return [{
+const rowHeight = 30;
+const rowCenter = (card, row) => card.y + (row === 0 ? -19 : 19);
+const [semifinals, finalRound] = draw.rounds;
+const final = { ...finalRound.matches[0], column: 1, x: columns[1], y: 138 };
+const cards = [
+  ...semifinals.matches.map((match, index) => ({ ...match, column: 0, x: columns[0], y: 83 + index * 110 })),
+  final,
+];
+const champion = { x: columns[2], y: final.y, height: 42 };
+
+function connector(source, targetX, targetY) {
+  const startX = source.x + cardWidth;
+  const junction = (startX + targetX) / 2;
+  const topY = rowCenter(source, 0);
+  const bottomY = rowCenter(source, 1);
+  const route = (startY) => `M${startX} ${startY}H${junction}V${targetY}H${targetX}`;
+  return {
     source,
-    pending: `M${x} ${upper}H${middle}V${lower}H${x}M${middle} ${source.y}V${endY}H${target.x}`,
-    fromRow: [upper, lower].map((y) => `M${x} ${y}H${middle}V${endY}H${target.x}`),
-  }];
-}));
-const frames = decisions.map((_, stage) => resolveBracket({
-  ...draw,
-  results: Object.fromEntries(decisions.slice(0, stage + 1).flatMap((round) =>
-    Object.entries(round).map(([id, winnerId]) => [id, { winnerId }]))),
-}));
-const travelDuration = 850;
+    pending: `M${startX} ${topY}H${junction}V${bottomY}H${startX}M${junction} ${source.y}V${targetY}H${targetX}`,
+    winners: [route(topY), route(bottomY)],
+  };
+}
+const links = [
+  ...cards.slice(0, -1).map((card, row) => connector(card, final.x, rowCenter(final, row))),
+  connector(final, champion.x, champion.y),
+];
+
+const travelDuration = 680;
 const beats = [
-  { hold: 1700, results: 0, arrived: 0 },
-  { hold: 560, results: 1, arrived: 0 },
+  { hold: 1300, results: 0, arrived: 0 },
+  { hold: 450, results: 1, arrived: 0 },
   { hold: travelDuration, results: 1, arrived: 0, traveling: 0 },
-  { hold: 1050, results: 1, arrived: 1 },
-  { hold: 560, results: 2, arrived: 1 },
+  { hold: 1100, results: 1, arrived: 1 },
+  { hold: 530, results: 2, arrived: 1 },
   { hold: travelDuration, results: 2, arrived: 1, traveling: 1 },
-  { hold: 1050, results: 2, arrived: 2 },
-  { hold: 720, results: 3, arrived: 2 },
-  { hold: 2300, results: 3, arrived: 2, champion: true },
+  { hold: 2300, results: 2, arrived: 2 },
 ];
 
 export default function HeroBracketDemo({ active, play, onFinish }) {
@@ -75,43 +75,43 @@ export default function HeroBracketDemo({ active, play, onFinish }) {
   }, [play, step, onFinish]);
 
   const frame = frames[beat.results];
+  const championName = beat.arrived === 2 ? frame.get(final.id).winner : null;
+
   return <div className={`react-hero-bracket${active ? ' is-active' : ''}${play ? ' is-playing' : ''}`} style={{ '--bracket-travel-time': `${travelDuration}ms` }}>
-    <svg viewBox="0 0 647 393" className="react-hero-bracket-board" aria-hidden="true">
-      <g>
-        {links.map(({ source, pending, fromRow }) => {
-          const match = frame.get(source.id);
-          const traveling = beat.traveling === source.roundIndex;
-          const advanced = source.roundIndex < beat.arrived;
-          const path = fromRow[match.winner === match.left ? 0 : 1];
-          return <g key={source.id}>
-            <path className="react-hero-bracket-line" d={pending} />
-            {(traveling || advanced) && <path className={`react-hero-bracket-trace${traveling ? ' is-traveling' : ''}`} pathLength="1" d={path} />}
-            {traveling && <path className="react-hero-bracket-spark" pathLength="1" d={path} />}
-          </g>;
-        })}
-      </g>
-      {[...matches.values()].map((card) => {
-        const { id, x, roundIndex } = card;
+    <svg viewBox="0 0 596 246" className="react-hero-bracket-board" aria-hidden="true">
+      {links.map(({ source, pending, winners }) => {
+        const match = frame.get(source.id);
+        const traveling = beat.traveling === source.column;
+        const arrived = source.column < beat.arrived;
+        if (source.column === 1 && !traveling && !arrived) return null;
+        const winnerPath = winners[match.winner === match.left ? 0 : 1];
+        return <g key={source.id}>
+          {source.column === 0 && !arrived && <path className="react-hero-bracket-line" d={traveling ? winnerPath : pending} />}
+          {(traveling || arrived) && <path className={`react-hero-bracket-trace${traveling ? ' is-traveling' : ''}`} pathLength="1" d={winnerPath} />}
+          {traveling && <path className="react-hero-bracket-spark" pathLength="1" d={winnerPath} />}
+        </g>;
+      })}
+      {cards.map((card) => {
+        const { id, x, column } = card;
         const match = frame.get(id);
-        return <g className="react-hero-bracket-match" key={id} style={{ '--bracket-intro-delay': `${roundIndex * 105}ms` }}>
-          {[match.left, match.right].map((id, index) => {
-            const player = roundIndex <= beat.arrived ? id : null;
-            const top = rowTop(card, index);
-            const winner = match.recorded && player === match.winner;
-            const loser = match.recorded && player !== match.winner;
-            return <g key={index} className={`react-hero-bracket-slot${winner ? ' is-winner' : ''}${loser ? ' is-loser' : ''}${player ? '' : ' is-pending'}`}>
-              <rect x={x} y={top} width={cardWidth} height={rowHeight} rx={7} />
-              <text key={player || 'pendiente'} className={player && roundIndex > 0 ? 'react-hero-bracket-arrival' : undefined} x={x + 11} y={top + 18}>{player || 'Por definir'}</text>
-              {winner && <text x={x + cardWidth - 20} y={top + 18} className="react-hero-bracket-check">✓</text>}
+        return <g key={id} className="react-hero-bracket-match" style={{ '--bracket-intro-delay': `${column * 100}ms` }}>
+          {[match.left, match.right].map((name, row) => {
+            const player = column <= beat.arrived ? name : null;
+            const y = rowCenter(card, row);
+            const outcome = match.recorded ? (player === match.winner ? 'winner' : 'eliminated') : (player ? 'waiting' : 'pending');
+            return <g key={row} className="react-hero-bracket-slot" data-outcome={outcome}>
+              <rect x={x} y={y - rowHeight / 2} width={cardWidth} height={rowHeight} rx={7} />
+              <text key={player || 'pendiente'} className={player && column > 0 ? 'react-hero-bracket-arrival' : undefined} x={x + 12} y={y}>{player || 'Por definir'}</text>
+              {outcome === 'winner' && <text x={x + cardWidth - 26} y={y} className="react-hero-bracket-check">✓</text>}
             </g>;
           })}
         </g>;
       })}
-      {rounds.map((title, index) => <text className={`react-hero-bracket-round${index === beat.arrived ? ' is-current' : ''}`} key={title} x={columns[index]} y={18}>{title}</text>)}
-      {beat.champion && <g className="react-hero-bracket-champion">
-        <rect x="462" y="232" width="148" height="37" rx="9" />
-        <path d="M477 241h11v6a5.5 5.5 0 0 1-11 0zm0 2h-4v2a4 4 0 0 0 4 4m11-6h4v2a4 4 0 0 1-4 4m-5.5 3v6m-5 0h10" />
-        <text x={500} y={255}>Pana campeón</text>
+      {roundTitles.map((title, index) => <text className={`react-hero-bracket-round${index === beat.arrived ? ' is-current' : ''}`} key={title} x={columns[index]} y={25}>{title}</text>)}
+      {championName && <g className="react-hero-bracket-champion">
+        <rect x={champion.x} y={champion.y - champion.height / 2} width={cardWidth} height={champion.height} rx={9} />
+        <path transform={`translate(${champion.x + 12} ${champion.y - 10})`} d="M5 1h12v6a6 6 0 0 1-12 0zm0 2H1v2a4 4 0 0 0 4 4m12-6h4v2a4 4 0 0 1-4 4m-6 4v6m-5 0h10" />
+        <text x={champion.x + 43} y={champion.y}>{championName}</text>
       </g>}
     </svg>
   </div>;

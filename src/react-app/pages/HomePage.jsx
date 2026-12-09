@@ -16,13 +16,30 @@ import './HomePage.css';
 const slides = [
   {
     bracket: true,
-    alt: 'Llave de eliminación directa con ocho participantes. Pana avanza desde cuartos y le gana la final a Vera.',
+    alt: 'Llave de cuatro jugadores. Pana y Vera ganan sus semifinales y Pana gana la final.',
+    title: ['La cima', 'se gana.'],
+    summary: 'Creá un torneo, desafiá a tus rivales y ganate tu lugar.',
   },
-  { src: '/carousel/padel-1600.webp', alt: 'Amigos jugando pádel en una cancha techada.' },
-  { src: '/carousel/shooter-1600.webp', alt: 'Una persona jugando un shooter desde su casa.' },
-  { src: '/carousel/cartas-1600.webp', alt: 'Amigos jugando a las cartas junto a un mate.' },
+  {
+    src: '/carousel/padel-1600.webp',
+    alt: 'Amigos jugando pádel en una cancha techada.',
+    title: ['Hacé valer', 'tu juego.'],
+    summary: 'Jugá con tus virtudes y convertí lo que hacés bien en tu ventaja.',
+  },
+  {
+    src: '/carousel/shooter-1600.webp',
+    alt: 'Una persona jugando un shooter desde su casa.',
+    title: ['Apuntá a', 'ser el mejor.'],
+    summary: 'Medite con nuevos rivales y subí un puesto a la vez.',
+  },
+  {
+    src: '/carousel/cartas-1600.webp',
+    alt: 'Amigos jugando a las cartas junto a un mate.',
+    title: ['Competí', 'por algo.'],
+    summary: 'Elijan qué se llevan al ganar y jueguen por eso.',
+  },
 ];
-const PHOTO_DURATION = 2_700;
+const PHOTO_DURATION = 4_500;
 const leagues = [
   { name: 'Principiante', detail: 'Desde 25 PP · 3 divisiones', emblem: leagueEmblem(0) },
   { name: 'Ascendente', detail: 'Desde 200 PP · 3 divisiones', emblem: leagueEmblem(1) },
@@ -56,6 +73,7 @@ export default function HomePage() {
   const [visible, setVisible] = useState(() => !document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const clipActive = slide === 0;
+  const currentSlide = slides[slide];
   const canRotate = revealed && visible && !paused && (!reducedMotion || (clipActive && replay > 0));
   const finishClip = useCallback(() => {
     setSlide((current) => current === 0 ? 1 : current);
@@ -194,8 +212,8 @@ export default function HomePage() {
         </div>
         <div className="react-hero-copy">
           <p className="react-eyebrow">PROVEIT CLUB · DESAFÍOS ENTRE AMIGOS</p>
-          <h1>Decirlo es fácil,<br /><span>demostralo.</span></h1>
-          <p>Poné las reglas, invitá a tus rivales y armá el desafío.</p>
+          <h1 key={`title-${slide}`} className="react-hero-slide-copy">{currentSlide.title[0]}<br /><span>{currentSlide.title[1]}</span></h1>
+          <p key={`summary-${slide}`} className="react-hero-summary react-hero-slide-copy">{currentSlide.summary}</p>
           <div className="react-hero-actions">
             <Link className="react-primary" to="/crear-torneo">Crear torneo <span aria-hidden="true">↗</span></Link>
             <button className="react-secondary" type="button" onClick={replayClip}>Ver la llave</button>
@@ -210,7 +228,7 @@ export default function HomePage() {
             <button type="button" aria-label="Siguiente" onClick={() => moveSlide(1)}>›</button>
           </div>
         </div>
-        <span className="react-sr-only" aria-live={canRotate ? 'off' : 'polite'}>{slides[slide].alt}</span>
+        <span className="react-sr-only" aria-live={canRotate ? 'off' : 'polite'}>{currentSlide.title.join(' ')} {currentSlide.alt}</span>
       </section>
 
       <section className="react-community" aria-label="Actividad y campeones del club">

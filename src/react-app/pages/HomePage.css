@@ -3,16 +3,18 @@ body:has(.react-home) {
   --olympus-position: 36% center;
 }
 .react-home { width: 100%; }
-.react-hero { --hero-blend: #111521; position: relative; isolation: isolate; min-height: 700px; display: block; margin: 0 calc(-1 * 5.2vw); overflow: visible; border: 0; }
+.react-hero { --hero-blend: #111521; position: relative; isolation: isolate; min-height: clamp(620px, 29vw, 740px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; margin-inline: calc(-1 * var(--home-gutter)); overflow: visible; border: 0; }
 .react-hero::after { content: none; }
 .react-hero-images { position: absolute; z-index: 0; inset: 0 calc(50% - 50cqw) 0 30%; width: auto; height: 100%; overflow: hidden; pointer-events: none; container-type: size; }
 .react-hero-images::after { content: none; }
 .react-hero-images > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 58% center; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 36%, #000 100%), linear-gradient(180deg, transparent 0%, #000 10%, #000 58%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 36%, #000 100%), linear-gradient(180deg, transparent 0%, #000 10%, #000 58%, transparent 100%); mask-composite: intersect; opacity: 0; transition: opacity 400ms ease; }
 .react-hero-images .is-active { opacity: 1; }
-.react-hero-copy { position: relative; z-index: 2; width: min(1320px, calc(100% - 96px)); margin: auto; padding: 178px 0 150px; }
+.react-hero-copy { position: relative; z-index: 2; width: min(570px, 38%); margin-inline: var(--home-gutter) auto; padding-block: clamp(72px, 8vw, 142px); }
 .react-hero-copy h1 { max-width: 560px; color: #f2f4fa; }
 .react-hero-copy h1 span { color: #8489ff; }
-.react-hero-copy > p:not(.react-eyebrow) { max-width: 360px; margin: 0 0 26px; color: #e0e5f1; font-size: clamp(16px, 1.5vw, 20px); line-height: 1.6; }
+.react-hero-summary { max-width: 410px; min-height: 2lh; margin: 0 0 22px; color: #e0e5f1; font-size: clamp(16px, 1.5vw, 20px); line-height: 1.6; }
+.react-hero-slide-copy { animation: hero-slide-copy 240ms ease-out both; }
+@keyframes hero-slide-copy { from { opacity: .55; transform: translateY(5px); } }
 .react-hero-copy .react-primary { pointer-events: auto; padding: 15px 22px; }
 .react-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .react-hero-actions button { cursor: pointer; }
@@ -88,14 +90,12 @@ body:has(.react-home) {
 .react-sponsors figure { width: min(25vw, 300px); margin: 16px 0 0; }
 .react-sponsors img { width: 100%; height: 210px; object-fit: contain; filter: drop-shadow(0 8px 18px #0001); }
 @keyframes react-marquee { to { transform: translateX(-50%); } }
-@media(min-width:1001px) { .react-hero { margin-inline: calc(-1 * clamp(32px, 5vw, 144px)); } .react-hero-copy { width: calc(100% - 2 * clamp(32px, 5vw, 144px)); } }
-@media(max-width:1000px) { .react-hero { margin-inline: -20px; min-height: 640px; } .react-hero-copy { width: calc(100% - 64px); padding-top: 150px; } .react-hero-images { width: auto; left: 30%; } }
-@media(max-width:760px) { .react-hero { min-height: 0; margin-inline: -20px; padding-bottom: 24px; } .react-hero-copy { width: calc(100% - 48px); padding: 128px 0 26px; } .react-hero-copy h1 { font-size: clamp(36px, 8vw, 49px); letter-spacing: -1.5px; } .react-hero-copy>p:not(.react-eyebrow) { font-size: 16px; } .react-hero-images { position: relative; inset: auto; width: 100%; height: auto; aspect-ratio: 16/10; margin-top: -6px; } .react-hero-images > img { object-position: center; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 58%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 58%, transparent 100%); mask-composite: intersect; } .react-community,.react-reasons,.react-sponsors { width: calc(100% - 32px); } .react-community { margin-bottom: 42px; } .react-reasons { padding: 18px 0 40px; } .react-reasons-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 26px; } .react-leagues { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; padding: 22px; } .react-league-teasers { grid-template-columns: repeat(2, 1fr); gap: 18px; } .react-league-teasers figure>span { max-width: 130px; } .react-sponsors { padding-bottom: 36px; } .react-sponsors>div { gap: clamp(10px, 4vw, 24px); } .react-sponsors figure { width: min(27vw, 200px); } .react-sponsors img { height: 140px; } }
+@media(max-width:760px) { .react-hero { min-height: 0; padding-bottom: 24px; } .react-hero-copy { grid-row: 1; width: calc(100% - 2 * var(--home-gutter)); padding-block: 48px 14px; } .react-hero-copy h1 { font-size: clamp(36px, 8vw, 49px); letter-spacing: -1.5px; } .react-hero-summary { font-size: 16px; min-height: 3lh; } .react-hero-images { position: relative; inset: auto; width: 100%; height: auto; aspect-ratio: 16/9; } .react-hero-images > img { object-position: center; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 58%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 58%, transparent 100%); mask-composite: intersect; } .react-community { margin-bottom: 42px; } .react-reasons { padding: 18px 0 40px; } .react-reasons-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 26px; } .react-leagues { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; padding: 22px; } .react-league-teasers { grid-template-columns: repeat(2, 1fr); gap: 18px; } .react-league-teasers figure>span { max-width: 130px; } .react-sponsors { padding-bottom: 36px; } .react-sponsors>div { gap: clamp(10px, 4vw, 24px); } .react-sponsors figure { width: min(27vw, 200px); } .react-sponsors img { height: 140px; } }
 @media(hover:hover) and (pointer:fine) { .react-activity:hover .react-activity-track,.react-activity:focus-within .react-activity-track { animation-play-state: paused; } }
 @media(prefers-reduced-motion:reduce) { .react-hero-images > img { transition: none; } .react-activity-track { animation: none; } .react-activity ul[aria-hidden=true] { display: none; } }
 html[data-theme="light"] .react-hero { --hero-blend: #f4f5ef; }
 html[data-theme="light"] .react-hero-copy h1 { color: #0b1030; }
-html[data-theme="light"] .react-hero-copy > p:not(.react-eyebrow) { color: #29374e; }
+html[data-theme="light"] .react-hero-summary { color: #29374e; }
 html[data-theme="light"] .react-home .react-eyebrow { color: #424d86; }
 html[data-theme="light"] .react-champion-card { background: linear-gradient(155deg, #fff9e9e3, #f7f8fbcb 76%); }
 html[data-theme="light"] .react-champion-label { color: #765710; }
@@ -105,13 +105,8 @@ html[data-theme="light"] .react-champion-card.is-empty h3 { color: #0b1030; }
 html[data-theme="light"] .react-champion-card.is-empty > p { color: #52637e; }
 html[data-theme="light"] .react-champion-card .react-secondary { background: #fff; color: #263c5b; border-color: #aebbd0; }
 
-/* The home page uses more of the desktop canvas while keeping the other routes compact. */
-.react-app:has(.react-home) { max-width: 1920px; padding-inline: clamp(24px, 3.8vw, 72px); }
-.react-app:has(.react-home) .react-hero { margin-inline: calc(-1 * clamp(24px, 3.8vw, 72px)); }
-.react-app:has(.react-home) .react-hero-copy { width: min(1720px, calc(100% - clamp(48px, 8vw, 180px))); }
-.react-app:has(.react-home) .react-community,
-.react-app:has(.react-home) .react-reasons,
-.react-app:has(.react-home) .react-sponsors { width: min(1720px, calc(100% - 32px)); margin-left: 0; margin-right: auto; }
+.react-app:has(.react-home) { --home-gutter: clamp(24px, 4cqw, 104px); max-width: none; padding-inline: var(--home-gutter); }
+.react-home :is(.react-community, .react-reasons, .react-sponsors) { width: 100%; }
 html[data-theme="dark"] .react-champion-card { background: linear-gradient(155deg, #191a1bdb, #171a20bb 76%); }
 .react-champion-card.has-feature { display: grid; grid-template-columns: minmax(0, .9fr) minmax(420px, 1.1fr); align-items: stretch; gap: 0; min-height: 400px; padding: 0; overflow: visible; }
 .react-champion-copy { align-self: center; min-width: 0; padding: clamp(28px, 4vw, 58px); }
@@ -149,18 +144,9 @@ html[data-theme="light"] .react-winner-gallery-dialog { border-color: #abb6cf; b
 html[data-theme="light"] .react-winner-gallery-caption .react-eyebrow { color: #565fc5; }
 html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),html[data-theme="light"] .react-winner-gallery-caption small { color: #52637e; }
 @media(max-width:1000px) {
-  .react-app:has(.react-home) .react-hero { margin-inline: -20px; }
-  .react-app:has(.react-home) .react-hero-copy { width: calc(100% - 64px); }
-  .react-app:has(.react-home) .react-community,
-  .react-app:has(.react-home) .react-reasons,
-  .react-app:has(.react-home) .react-sponsors { width: calc(100% - 32px); }
   .react-champion-card.has-feature { grid-template-columns: minmax(0, .85fr) minmax(320px, 1.15fr); }
 }
 @media(max-width:760px) {
-  .react-app:has(.react-home) .react-hero-copy { width: calc(100% - 48px); }
-  .react-app:has(.react-home) .react-community,
-  .react-app:has(.react-home) .react-reasons,
-  .react-app:has(.react-home) .react-sponsors { width: calc(100% - 32px); }
   .react-champion-card.has-feature { grid-template-columns: 1fr; }
   .react-champion-card.has-feature { min-height: 0; }
   .react-community:has(.react-winner-gallery) { padding-bottom: 30px; }
@@ -171,13 +157,15 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   .react-winner-gallery-dialog { width: 95vw; }
   .react-winner-gallery-expanded { max-height: 62vh; aspect-ratio: 4 / 3; }
 }
-@media(max-width:800px) { .react-app:has(.react-home) { max-width: none; padding-inline: 20px; } }
+@media(max-width:800px) { .react-app:has(.react-home) { --home-gutter: 20px; } }
 
 .react-activity li[data-tone=featured] { color: var(--site-accent, #a9a9ff); font-weight: 700; } .react-featured-star { color: #d6b15c; font-size: 17px; line-height: 1; text-shadow: 0 0 12px #d6b15c66; }
 
 .react-hero-bracket {
   --demo-gold: #f0cf88;
   --demo-line: #777e90;
+  --demo-loss-fill: #292d34;
+  --demo-loss-stroke: #555c69;
   position: absolute;
   inset: 0 0 0 12%;
   display: grid;
@@ -185,7 +173,7 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   opacity: 0;
   transition: opacity 280ms ease-out;
 }
-html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line: #687489; }
+html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line: #687489; --demo-loss-fill: #e1e3e7; --demo-loss-stroke: #8e97a5; }
 .react-hero-bracket-board {
   display: block;
   width: min(95%, 960px);
@@ -215,27 +203,27 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line
   animation: hero-bracket-spark var(--bracket-travel-time) linear both;
 }
 .react-hero-bracket.is-active .react-hero-bracket-match {
-  animation: hero-bracket-reveal 380ms cubic-bezier(.2,.75,.3,1) var(--bracket-intro-delay) backwards;
+  animation: hero-bracket-fade 320ms ease-out var(--bracket-intro-delay) backwards;
 }
 .react-hero-bracket-slot rect {
   fill: color-mix(in srgb, var(--site-panel) 97%, transparent);
   stroke: var(--site-line);
   stroke-width: 1;
+  transition: fill 200ms ease-out, stroke 200ms ease-out;
 }
-.react-hero-bracket-slot text { fill: var(--site-text); font-weight: 650; font-size: 13px; }
-.react-hero-bracket-slot.is-pending text, .react-hero-bracket-slot.is-loser text { fill: var(--site-muted); }
-.react-hero-bracket-slot.is-loser rect { fill: color-mix(in srgb, var(--site-panel) 87%, var(--site-muted)); animation: hero-bracket-eliminate 270ms ease-out both; }
-.react-hero-bracket-slot.is-winner rect { fill: var(--site-tint); stroke: var(--site-accent); }
+.react-hero-bracket-slot text { dominant-baseline: central; fill: var(--site-text); font-weight: 650; font-size: 13px; }
+.react-hero-bracket-slot:is([data-outcome="pending"], [data-outcome="eliminated"]) text { fill: var(--site-muted); }
+.react-hero-bracket-slot[data-outcome="eliminated"] rect { fill: var(--demo-loss-fill); stroke: var(--demo-loss-stroke); }
+.react-hero-bracket-slot[data-outcome="winner"] rect { fill: var(--site-tint); stroke: var(--site-accent); }
 .react-hero-bracket-slot .react-hero-bracket-check { fill: var(--site-accent); animation: hero-bracket-reveal 200ms ease-out both; }
-.react-hero-bracket-slot.is-winner rect { animation: hero-bracket-result 470ms cubic-bezier(.2,.75,.3,1) both; }
-.react-hero-bracket-champion, .react-hero-bracket-arrival { animation: hero-bracket-reveal 240ms cubic-bezier(.2,.75,.3,1) both; }
+.react-hero-bracket-champion { animation: hero-bracket-fade 240ms ease-out both; }
+.react-hero-bracket-arrival { animation: hero-bracket-reveal 240ms cubic-bezier(.2,.75,.3,1) both; }
 .react-hero-bracket-champion rect { fill: var(--site-panel); stroke: var(--demo-gold); }
 .react-hero-bracket-champion path { stroke: var(--demo-gold); stroke-width: 1.5; fill: none; }
-.react-hero-bracket-champion text { fill: var(--demo-gold); font-size: 15px; font-weight: 800; }
+.react-hero-bracket-champion text { dominant-baseline: central; fill: var(--demo-gold); font-size: 15px; font-weight: 800; }
 .react-hero-bracket:not(.is-playing) svg * { animation-play-state: paused; }
 @keyframes hero-bracket-reveal { from { opacity: 0; transform: translateX(-7px); } }
-@keyframes hero-bracket-result { from { opacity: .45; } to { opacity: 1; } }
-@keyframes hero-bracket-eliminate { from { fill: var(--site-panel); } }
+@keyframes hero-bracket-fade { from { opacity: 0; } }
 @keyframes hero-bracket-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes hero-bracket-spark {
   from { stroke-dashoffset: .075; opacity: 0; }
@@ -244,11 +232,13 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line
   to { stroke-dashoffset: -1; opacity: 0; }
 }
 @media (max-width: 760px) {
-  .react-hero-bracket { inset: 0 4%; }
+  .react-hero-bracket { inset: 0 2%; }
   .react-hero-bracket-board { width: 100%; max-height: 100%; }
+  .react-hero-bracket-round, .react-hero-bracket-slot text, .react-hero-bracket-champion text { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .react-hero-bracket { transition: none; }
+  .react-hero-bracket, .react-hero-bracket-slot rect { transition: none; }
+  .react-hero-slide-copy { animation: none; }
   .react-hero-bracket svg * { animation: none !important; }
   .react-hero-bracket-spark { display: none; }
 }
