@@ -1,3 +1,4 @@
+import {swissRound,swissRoundCount,swissStandings} from '../../../shared/tournament-swiss';
 import {resolveBracket} from '../../../shared/tournament-bracket';
 import {competitionStart,usesCompetition,attendanceReady,pendingDrawApprovals} from '../../../shared/competition';
 // El resultado 1v1 es definitivo: sólo el árbitro acordado puede registrarlo.
@@ -38,10 +39,12 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
   const now=new Date().toISOString();
   let nextDraw:string|undefined;
   let finalMatchId:string|undefined;
+  const requestedWinnerId=winnerProfileId;
+  const swiss=t.format==='SWISS';
   const leagueMatch=t.format==='ROUND_ROBIN' && Boolean(matchId);
   const matchBasedFormat=t.format==='DOUBLE_ELIMINATION' || t.format==='SINGLE_ELIMINATION';
-  if(t.format==='SINGLE_ELIMINATION' && !matchId)throw new Error('Elegí un encuentro pendiente de la llave.');
-  if((matchBasedFormat && (!t.winnerProfileId || matchId)) || leagueMatch){
+  if((t.format==='SINGLE_ELIMINATION' || swiss) && !matchId)throw new Error('Elegí un encuentro pendiente de la llave.');
+  if((matchBasedFormat && (!t.winnerProfileId || matchId)) || leagueMatch || swiss){
     const draw=JSON.parse(t.draw || '{}');
     const previous=matchId && Object.hasOwn(draw.results || {},matchId)?draw.results[matchId]:null;
     if(previous){
@@ -59,13 +62,29 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
       if(resultKind!=='NORMAL' || resultReason.trim())throw new Error('Usá el registro de la sala para resolver un resultado discutido del torneo.');
       draw.roundRobinResults={...draw.roundRobinResults,[matchId]:winnerProfileId===match.left?0:1};
     }else{
+      if(swiss && (resultKind!=='NORMAL' || resultReason.trim()))throw new Error('Elegí el ganador del encuentro suizo.');
       draw.results={...draw.results,[matchId]:{winnerId:winnerProfileId,kind:resultKind,reason:resultReason.trim(),decidedBySub:sub,decidedAt:now}};
       finalMatchId=t.format==='SINGLE_ELIMINATION'
         ? draw.rounds.at(-1)?.matches.at(-1)?.id
         : draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf-reset')?.id || draw.rounds.flatMap((round:any)=>round.matches).find((item:any)=>item.id==='gf')?.id;
     }
+    if(swiss){
+      const round=draw.rounds.at(-1);
+      if(!round.matches.some((item:any)=>item.id===matchId))throw new Error('Elegí un encuentro de la ronda vigente.');
+      const settled=round.matches.every((item:any)=>!item.left || !item.right || Object.hasOwn(draw.results,item.id));
+      if(settled){
+        if(draw.rounds.length<swissRoundCount(competitorIds.length))draw.rounds.push(swissRound(draw,draw.rounds.length+1));
+        else{
+          const standings=swissStandings(draw);
+          finalMatchId=matchId;
+          winnerProfileId=standings[0].player.id;
+          runnerUpProfileId=standings[1]?.player.id;
+          thirdPlaceProfileId=standings[2]?.player.id;
+        }
+      }
+    }
     nextDraw=JSON.stringify(draw);
-    if(matchId===finalMatchId){
+    if(!swiss && matchId===finalMatchId){
       runnerUpProfileId=(winnerProfileId===match.left?match.right:match.left) ?? undefined;
       thirdPlaceProfileId=undefined;
     }
@@ -101,7 +120,7 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
     if(nextDraw && matchId && latest?.draw){
       const saved=JSON.parse(latest.draw);
       const decision=saved.results?.[matchId];
-      if(decision?.winnerId===winnerProfileId && decision.decidedBySub===sub)return latest;
+      if(decision?.winnerId===requestedWinnerId && decision.decidedBySub===sub)return latest;
       if(leagueMatch && resolveBracket(saved).get(matchId)?.winner===winnerProfileId)return latest;
     }
     if(!nextDraw && sameResult(latest)) return latest;

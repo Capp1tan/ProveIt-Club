@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {SWISS_MIN_COMPETITORS, swissRoundCount} from '../../../shared/tournament-swiss';
 import { formats, formatImage } from '../../tournament-formats.js';
 import { avatarUrl } from '../../auth-client.js';
 import { registeredProfiles, createClubTournament, tournamentClient } from '../../tournaments-api.js';
@@ -39,6 +40,34 @@ function ProfileAvatar({ profile }) {
 function ChoiceCards({ legend, value, options, onChange, disabled=false }) {
   const group = useId();
   return <fieldset className="react-create-choice" disabled={disabled}><legend>{legend}</legend><div>{options.map(([key, label]) => <label key={key} className={value === key ? 'is-selected' : ''}><input type="radio" name={group} checked={value === key} onChange={() => onChange(key)} /><span>{label}</span></label>)}</div></fieldset>;
+}
+
+function CompetitionFormats({ selected, onSelect, count, teamMode, teamSize, locked }) {
+  const format = formats.find((item) => item.id === selected);
+  return <details open className="react-create-disclosure react-create-format-options">
+    <summary>02 · Formato de competencia</summary>
+    <div className="react-create-disclosure-body react-create-format-layout">
+      <div className="react-create-formats">{formats.map((option) => {
+        const duel = option.id === 'DUEL';
+        const name = duel && teamMode ? 'Duelo ' + teamSize + 'v' + teamSize : option.name;
+        const units = teamMode ? 'equipos' : 'participantes';
+        const reason = locked ? 'Publicación pendiente'
+          : duel && count !== 2 ? 'Requiere 2 ' + units
+          : option.minParticipants > count ? 'Mínimo ' + option.minParticipants + ' ' + units : '';
+        return <button type="button" key={option.id} className="react-create-format" aria-pressed={selected === option.id}
+          aria-label={reason ? name + '. ' + reason : name} disabled={Boolean(reason)} onClick={() => onSelect(option.id)}>
+          <span dangerouslySetInnerHTML={{ __html: formatImage(option.id) }} />
+          <b>{name}</b>{reason && <small>{reason}</small>}
+        </button>;
+      })}</div>
+      <aside className="react-create-format-guide" aria-live="polite">
+        <h3>{selected === 'DUEL' && teamMode ? 'Duelo ' + teamSize + 'v' + teamSize : format.name}</h3>
+        <p>{selected === 'DUEL' && teamMode ? 'Dos equipos compiten entre sí. El juez o el organizador registra al ganador.' : format.description}</p>
+        <p>{selected === 'DUEL' && teamMode ? 'Cada integrante confirma su invitación.' : format.example}</p>
+        <p>{selected === 'SWISS' && count >= SWISS_MIN_COMPETITORS ? 'Con tu cupo se juegan ' + swissRoundCount(count) + ' rondas. ' + format.detail : format.detail}</p>
+      </aside>
+    </div>
+  </details>;
 }
 
 export default function CreateTournamentPage() {
@@ -235,6 +264,7 @@ export default function CreateTournamentPage() {
   }, [teamMode, teamCount, teamSize, participants]);
 
   useEffect(() => {
+    if (formats.find((format) => format.id === selectedFormat)?.minParticipants > competitionCount) setSelectedFormat('ROUND_ROBIN');
     if (competitionCount !== 2 && selectedFormat === 'DUEL') setSelectedFormat(competitionCount >= 3 ? 'ROUND_ROBIN' : 'SINGLE_ELIMINATION');
   }, [competitionCount, selectedFormat]);
 
@@ -341,7 +371,7 @@ export default function CreateTournamentPage() {
     }
     if (!fee || !fee.enabled) return showNotice(fee ? 'La creación de torneos está pausada temporalmente.' : 'No pudimos confirmar la tarifa. Reintentá antes de publicar.', true);
     if (!retryRequest && !validateFirstStep()) { setStep(1); return; }
-    if (selectedFormat === 'SWISS') return showNotice('El sistema suizo sigue en definición y todavía no se puede publicar.', true);
+    if (selectedFormat === 'SWISS' && competitionCount < SWISS_MIN_COMPETITORS) return showNotice('El sistema suizo necesita al menos 4 competidores.', true);
     if (selectedFormat === 'DOUBLE_ELIMINATION' && competitionCount < 3) return showNotice('La doble eliminación necesita al menos 3 competidores.', true);
     if (!retryRequest && participants.length !== capacity) return showNotice(`Elegí exactamente ${capacity} participantes. Seleccionaste ${participants.length}.`, true);
     if (!retryRequest && selectedFormat === 'DUEL' && competitionCount !== 2) return showNotice(teamMode ? 'El enfrentamiento por equipos necesita exactamente dos equipos.' : 'El Duelo 1v1 necesita exactamente 2 participantes.', true);
@@ -488,7 +518,8 @@ export default function CreateTournamentPage() {
           <div className="react-create-setup">
             <div className="react-create-main-options">
               <details open className="react-create-disclosure"><summary>01 · Participantes <span>{participants.length} / {capacity}</span></summary><div className="react-create-disclosure-body"><label>Buscar cuentas del club<input type="search" value={peopleQuery} onChange={(event) => setPeopleQuery(event.target.value)} placeholder="Buscar por nick…" /></label><p className="react-create-help" role="status">{peopleLoading ? 'Cargando cuentas del club…' : `${profiles.length} cuentas disponibles. Cada invitado debe tener el perfil completo.`}</p>{hasTestBots && <button type="button" className="react-create-text-button" onClick={() => setPeopleQuery(peopleQuery === 'bot' ? '' : 'bot')}>{peopleQuery === 'bot' ? 'Ver todas las cuentas' : 'Buscar bots de prueba'}</button>}{teamMode ? <div className="react-create-team-config"><div className="react-create-team-names">{teamRoster.map((team, index) => <label key={index}>Nombre del equipo {index + 1}<input maxLength={40} value={teamNames[index] ?? `Equipo ${index + 1}`} onChange={(event) => setTeamNames((current) => { const next = [...current]; next[index] = event.target.value; return next; })} disabled={Boolean(retryRequest)} /></label>)}</div><div className="react-create-team-rosters">{teamRoster.map((team, index) => <div key={index} className={team.members.length === teamSize ? 'is-balanced' : 'is-unbalanced'}><strong>{team.name}<span>{team.members.length}/{teamSize}</span></strong><small>{team.members.length ? team.members.map((person) => person.nickname).join(' · ') : 'Todavía sin integrantes'}</small></div>)}</div><p className="react-create-help">Podés cambiar a cada jugador de equipo desde su selector. La cantidad puede quedar despareja mientras organizás; al publicar debe quedar completa en cada equipo.</p><div className="react-create-team-assignments">{selectedPeople.map((person) => <label key={person.id} className="react-create-team-member"><ProfileAvatar profile={person} /><span>{person.nickname}</span><select aria-label={`Equipo de ${person.nickname}`} value={teamAssignments[person.id] ?? ''} onChange={(event) => { const next = Number(event.target.value); setTeamAssignments((current) => ({ ...current, [person.id]: next })); }} disabled={Boolean(retryRequest)}><option value="" disabled>Asignar equipo</option>{Array.from({ length: teamCount }, (_, index) => <option key={index} value={index}>{teamNames[index] || `Equipo ${index + 1}`}</option>)}</select><button type="button" onClick={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest)} aria-label={`Quitar a ${person.nickname}`}>×</button></label>)}</div></div> : <div className="react-create-selected">{selectedPeople.map((person) => <button type="button" key={person.id} onClick={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest)} aria-label={`Quitar a ${person.nickname}`}><ProfileAvatar profile={person} />{person.nickname} <span aria-hidden="true">×</span></button>)}</div>}<div className="react-create-person-list">{filteredPeople.map((person) => <label key={person.id} className={participants.includes(person.id) ? 'is-selected' : ''}><input type="checkbox" checked={participants.includes(person.id)} onChange={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest) || (!participants.includes(person.id) && participants.length >= capacity) || profiles.some((item) => item.id !== person.id && participants.includes(item.id) && owner(item) === owner(person))} /><ProfileAvatar profile={person} /><span>{person.nickname}</span><small>{participants.includes(person.id) ? '✓ Seleccionado' : isTournamentTestBot(person.id) ? 'Bot de prueba' : 'Elegir'}</small></label>)}{!peopleLoading && !filteredPeople.length && <p>No hay perfiles para esa búsqueda.</p>}</div><button type="button" className="react-create-text-button" onClick={() => { setPeopleLoading(true); registeredProfiles({ includeTestBots: true }).then((items) => setProfiles(items.filter((item) => item.accountComplete))).catch((cause) => showNotice(statusError(cause), true)).finally(() => setPeopleLoading(false)); }}>Actualizar lista ↻</button></div></details>
-              <details open className="react-create-disclosure"><summary>02 · Formato de competencia</summary><div className="react-create-disclosure-body"><div className="react-create-formats">{formats.map((format) => { const displayName = format.id === 'DUEL' && teamMode ? `Duelo ${teamSize}v${teamSize}` : format.name; const disabledReason = retryRequest ? 'Terminá de publicar el torneo pendiente antes de cambiar el formato.' : format.comingSoon ? 'Este formato todavía está en definición.' : format.id === 'DUEL' && competitionCount !== 2 ? `Este formato requiere exactamente 2 ${teamMode ? 'equipos' : 'participantes'}.` : format.minParticipants && competitionCount < format.minParticipants ? `Necesitás al menos ${format.minParticipants} ${teamMode ? 'equipos' : 'participantes'}.` : ''; const description = format.id === 'DUEL' && teamMode ? `Se enfrentan dos equipos de ${teamSize} jugadores. Sus ${teamSize * 2} integrantes confirman asistencia por separado.` : format.description; return <button type="button" key={format.id} className="react-create-format" aria-pressed={selectedFormat === format.id} aria-label={`${displayName}${disabledReason ? `: ${disabledReason}` : ''}`} title={disabledReason || description} disabled={Boolean(disabledReason)} onClick={() => { setSelectedFormat(format.id); setActiveSlot(null); }}><span dangerouslySetInnerHTML={{ __html: formatImage(format.id) }} /><b>{displayName}</b>{format.comingSoon && <small>En definición</small>}{disabledReason && !format.comingSoon && <small>{retryRequest ? 'Publicación pendiente' : format.id === 'DUEL' ? `Requiere 2 ${teamMode ? 'equipos' : 'participantes'}` : `Mínimo ${format.minParticipants}`}</small>}</button>; })}</div><p className="react-create-help">{selectedFormat === 'DUEL' && teamMode ? `Cada partido enfrenta dos equipos de ${teamSize} integrantes. El organizador define quién avanza.` : formats.find((item) => item.id === selectedFormat)?.description}</p></div></details>
+              <CompetitionFormats selected={selectedFormat} count={competitionCount} teamMode={teamMode} teamSize={teamSize}
+                locked={Boolean(retryRequest)} onSelect={(id) => { setSelectedFormat(id); setActiveSlot(null); }} />
             </div>
             <aside className="react-create-side-options">
               {!noJudge && <details open className="react-create-disclosure"><summary>03 · Jurado y condiciones <span>{judges.length} elegidos</span></summary><div className="react-create-disclosure-body"><p className="react-create-help">Elegí jueces. Cada persona debe aceptar el cargo y sus condiciones.</p><div className="react-create-person-list react-create-judge-list">{filteredPeople.filter((person) => !isTournamentTestBot(person.id)).map((person) => <label key={person.id} className={judges.includes(person.id) ? 'is-selected' : ''}><input type="checkbox" checked={judges.includes(person.id)} onChange={() => toggleSelection('judge', person.id)} disabled={Boolean(retryRequest) || (!judges.includes(person.id) && judges.length >= MAX_JUDGES) || profiles.some((item) => item.id !== person.id && judges.includes(item.id) && owner(item) === owner(person))} /><ProfileAvatar profile={person} /><span>{person.nickname}</span><small>{judges.includes(person.id) ? '✓ Seleccionado' : 'Elegir'}</small></label>)}</div></div></details>}
@@ -499,7 +530,7 @@ export default function CreateTournamentPage() {
             </aside>
           </div>
           <section className="react-create-bracket-section" aria-labelledby="react-create-pairing">
-            <h3 id="react-create-pairing">{selectedFormat === 'FREE_FOR_ALL' ? 'Vista previa de la prueba' : 'Cruces del torneo'}</h3>
+            <h3 id="react-create-pairing">{selectedFormat === 'FREE_FOR_ALL' ? 'Vista previa de la prueba' : selectedFormat === 'SWISS' ? 'Rondas del torneo' : 'Cruces del torneo'}</h3>
             {manualSupported && <ChoiceCards legend="¿Cómo se definen los cruces?" value={pairingMode} onChange={(value) => { setPairingMode(value); setActiveSlot(null); }} disabled={Boolean(retryRequest) || saving} options={[
               ['RANDOM', 'Sortear en la etapa final'], ['MANUAL', 'Elegir los cruces ahora'],
             ]} />}

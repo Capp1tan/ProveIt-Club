@@ -1,5 +1,7 @@
+import {swissRound} from './tournament-swiss';
+
 export type Player = { id: string; name: string };
-type Slot = Player | { source: string; outcome: 'winner' | 'loser' } | null;
+type Slot = Player | {playerId:string} | { source: string; outcome: 'winner' | 'loser' } | null;
 type Match = { id: string; left?: Slot; right?: Slot; entrants?: Player[] };
 type Round = { name: string; group: string; matches: Match[] };
 export function buildBracket(format:string,players:Player[]) {
@@ -21,8 +23,10 @@ export function buildBracket(format:string,players:Player[]) {
       rounds.push({ name:'Ronda '+(r+1),group:'Todos contra todos',matches });
       circle.splice(1,0,circle.pop()!);
     }
-  } else if (format === 'DUEL' || format === 'SWISS') {
-    rounds.push({ name:format === 'DUEL' ? 'Duelo' : 'Ronda 1',group:'Cruces',matches:pair(players,'r1') });
+  } else if (format === 'SWISS') {
+    rounds.push(swissRound({order:players, rounds:[]}, 1));
+  } else if (format === 'DUEL') {
+    rounds.push({ name:'Duelo',group:'Cruces',matches:pair(players,'r1') });
   } else if (format === 'FREE_FOR_ALL') {
     rounds.push({ name:'Prueba compartida',group:'Participantes',matches:[{ id:'prueba-1',entrants:players }] });
   } else {

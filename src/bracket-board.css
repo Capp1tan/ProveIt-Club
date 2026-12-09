@@ -153,19 +153,38 @@
 .club-bracket .bracket-connections path[data-animate=true] { animation: bracket-win-trace .48s ease-out both; }
 @keyframes bracket-win-trace { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
 
-.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-tree .round-matches {
+.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-aligned .round-matches {
+  position: relative;
+  display: block;
+  flex: none;
+  padding: 0;
+}
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .club-bracket-aligned .draw-match {
+  position: absolute;
+  inset-inline: 0;
+  align-content: start;
+}
+.bracket-route-guide { margin: 0 0 10px; color: var(--bracket-muted); font-size: 12px; }
+.club-bracket .bracket-match-reference {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 3px;
+  color: var(--bracket-muted);
+  font-size: 10px;
+}
+.club-bracket .draw-round:not(.draw-winner-round)[data-bracket-lane] .round-matches { margin-top: 13px; }
+.club-bracket .draw-round[data-bracket-lane=final] .round-matches { margin-top: 13px; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player:has(.bracket-transfer) {
   display: grid;
-  grid-template-columns: minmax(0,1fr);
-  grid-template-rows: repeat(var(--bracket-rows), minmax(52px, 1fr));
-  justify-content: stretch;
-  row-gap: 7px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+  row-gap: 2px;
 }
-.club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-tree .draw-round:not(.draw-winner-round) .draw-match {
-  grid-row: span var(--match-span);
-  grid-template-rows: repeat(2,minmax(min-content,1fr));
-  align-items: center;
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-player .bracket-transfer {
+  grid-column: 1 / -1;
+  color: var(--bracket-violet);
+  font-size: 10px;
 }
-.club-bracket .club-bracket-tree .draw-winner-round .draw-match { grid-row: 1 / -1; align-content: center; }
 .club-bracket:is(#tournamentDraw,.tournament-preview) .club-bracket-double {
   display: grid;
   grid-auto-columns: var(--bracket-column);
@@ -173,7 +192,7 @@
 }
 .club-bracket .club-bracket-double [data-bracket-lane=upper] { grid-row: 1; }
 .club-bracket .club-bracket-double [data-bracket-lane=lower] { grid-row: 2; }
-.club-bracket .club-bracket-double :is([data-bracket-lane=final],[data-bracket-lane=champion]) { grid-row: 1 / span 2; }
+.club-bracket .club-bracket-double [data-bracket-lane=final] { grid-row: 3; }
 .club-bracket .club-bracket-double .bracket-lane-label { color: var(--bracket-violet); }
 .club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .club-bracket-league {
   display: grid;

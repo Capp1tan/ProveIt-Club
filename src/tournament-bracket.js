@@ -1,6 +1,9 @@
+import { swissStandings, swissRoundCount } from '../shared/tournament-swiss.ts';
 import { resolveBracket } from '../shared/tournament-bracket.ts';
 import { connectBracket } from './bracket-lines.js';
 import './bracket-board.css';
+
+const slotIdentity = (slot) => slot?.source ? slot.source + ':' + slot.outcome : slot?.playerId || slot?.id;
 
 const element = (tag, text = '', className = '') => {
   const node = document.createElement(tag);
@@ -17,7 +20,7 @@ export function drawBoard(draw, {
   if (!preview) section.id = 'tournamentDraw';
 
   const header = element('header', '', 'bracket-reveal-header');
-  const status = element('h2', preview ? 'Vista previa de la llave' : statusText || (winnerId ? 'Torneo finalizado' : 'Cruces sorteados'), 'bracket-reveal-status');
+  const status = element('h2', preview ? (draw.format === 'SWISS' ? 'Vista previa de la primera ronda' : 'Vista previa de la llave') : statusText || (winnerId ? 'Torneo finalizado' : 'Cruces sorteados'), 'bracket-reveal-status');
   status.setAttribute('aria-live', 'polite');
   header.append(status);
   if (onChooseWinner) header.append(element('p', 'Tocá la tarjeta del ganador para registrar el resultado.', 'bracket-organizer-hint'));
@@ -31,19 +34,31 @@ export function drawBoard(draw, {
   board.tabIndex = 0;
   const tree = ['DUEL', 'SINGLE_ELIMINATION'].includes(draw.format);
   const double = draw.format === 'DOUBLE_ELIMINATION';
+  const swiss = draw.format === 'SWISS';
   const league = draw.format === 'ROUND_ROBIN';
   const shared = draw.format === 'FREE_FOR_ALL';
   const canvas = element('div', '', 'draw-canvas');
-  if (tree) {
-    canvas.classList.add('club-bracket-tree');
-    canvas.style.setProperty('--bracket-rows', String((draw.rounds[0]?.matches.length || 1) * 2));
-  }
+  if (tree || double) canvas.classList.add('club-bracket-aligned');
   if (double) canvas.classList.add('club-bracket-double');
-  if (league) canvas.classList.add('club-bracket-league');
+  if (league || swiss) canvas.classList.add('club-bracket-league');
   if (shared) canvas.classList.add('club-bracket-shared');
   board.append(canvas);
 
   const links = [];
+  const laneOf = (round) => round.group === 'Ganadores' ? 'upper' : round.group === 'Perdedores' ? 'lower' : 'final';
+  const references = new Map();
+  const laneCounts = {upper:0, lower:0, final:0};
+  if (double) {
+    for (const round of draw.rounds) {
+      const lane = laneOf(round);
+      const number = ++laneCounts[lane];
+      round.matches.forEach((match, index) => references.set(match.id, {
+        lane, label: (lane === 'upper' ? 'G' : lane === 'lower' ? 'P' : 'F') + number + '.' + (index + 1),
+      }));
+    }
+    section.append(element('p', 'Primera derrota: bajás a Perdedores. Las referencias G, P y F indican de qué cruce viene cada jugador.', 'bracket-route-guide'));
+  }
+  if (swiss) section.append(element('p', 'Ronda ' + draw.rounds.length + ' de ' + swissRoundCount(draw.order.length) + ' · 1 punto por victoria o pase libre.', 'bracket-route-guide'));
   const resolved = resolveBracket(draw);
   const rounds = draw.rounds.flatMap((round) => round.matches);
   const lastMatch = double
@@ -57,7 +72,13 @@ export function drawBoard(draw, {
       const source = resolved.get(slot.source);
       const id = source?.[slot.outcome];
       const sourceSlot = id === source?.left ? 0 : 1;
-      links.push({ source: slot.source, target: matchId, slot: index, outcome: slot.outcome, sourceSlot: id ? sourceSlot : undefined });
+      const previous = references.get(slot.source);
+      if (double && previous && references.get(matchId)?.lane !== previous.lane) {
+        const label = (slot.outcome === 'loser' ? 'Perdedor de ' : 'Ganador de ') + previous.label;
+        row.append(element('small', label, 'bracket-transfer'));
+      } else {
+        links.push({ source: slot.source, target: matchId, slot: index, outcome: slot.outcome, sourceSlot: id ? sourceSlot : undefined });
+      }
       if (id !== undefined) slot = id ? { playerId: id } : null;
     }
     if (!slot) {
@@ -111,17 +132,13 @@ export function drawBoard(draw, {
     row.append(control);
   }
 
-  let upper = 0, lower = 0;
-  const doubleColumns = double ? Math.max(
-    draw.rounds.filter((round) => round.group === 'Ganadores').length,
-    draw.rounds.filter((round) => round.group === 'Perdedores').length,
-  ) : 0;
+  let upper = 0, lower = 0, finalColumn = 0;
   draw.rounds.forEach((round, roundIndex) => {
     const column = element('section', '', 'draw-round');
     if (double) {
-      const lane = round.group === 'Ganadores' ? 'upper' : round.group === 'Perdedores' ? 'lower' : 'final';
+      const lane = laneOf(round);
       column.dataset.bracketLane = lane;
-      column.style.gridColumn = String(lane === 'upper' ? ++upper : lane === 'lower' ? ++lower : doubleColumns + 1);
+      column.style.gridColumn = String(lane === 'upper' ? ++upper : lane === 'lower' ? ++lower : ++finalColumn);
     }
     const title = tree && draw.format === 'SINGLE_ELIMINATION' && round.matches.length === 4 ? 'Cuartos de final'
       : tree && draw.format === 'SINGLE_ELIMINATION' && round.matches.length === 2 ? 'Semifinales'
@@ -135,15 +152,21 @@ export function drawBoard(draw, {
       const card = element('article', '', 'draw-match');
       card.dataset.matchId = match.id;
       card.setAttribute('aria-label', 'Encuentro ' + match.id);
-      if (tree) card.style.setProperty('--match-span', String(2 ** (roundIndex + 1)));
+      if (double) card.append(element('small', references.get(match.id).label, 'bracket-match-reference'));
       if (match.entrants) {
         card.classList.add('draw-ffa-match');
         match.entrants.forEach((player, index) => card.append(slotNode(player, match.id, index)));
       } else {
         for (const [index, original] of [match.left, match.right].entries()) {
-          const priorMatch = tree && roundIndex > 0 ? draw.rounds[roundIndex - 1].matches[matchIndex * 2 + index] : null;
-          const priorResult = priorMatch && resolved.get(priorMatch.id);
-          const autoAdvance = priorResult?.winner && !priorResult.recorded && priorResult.winner === (original?.playerId || original?.id);
+          const priorRound = draw.rounds[roundIndex - 1];
+          const sameLane = priorRound?.group === round.group;
+          const inheritedIndex = (tree && priorRound) || (double && sameLane && laneOf(round) !== 'final')
+            ? priorRound.matches.length > round.matches.length ? matchIndex * 2 + index
+              : index === 0 ? matchIndex : -1
+            : -1;
+          const priorMatch = priorRound?.matches[inheritedIndex];
+          const inherited = priorMatch && (!priorMatch.left || !priorMatch.right) && slotIdentity(priorMatch.left || priorMatch.right);
+          const autoAdvance = inherited && inherited === slotIdentity(original);
           const slot = autoAdvance ? { source: priorMatch.id, outcome: 'winner' } : original;
           card.append(slotNode(slot, match.id, index));
         }
@@ -157,20 +180,21 @@ export function drawBoard(draw, {
   });
 
   const winner = players.get(winnerId);
-  if (league) {
+  if (league || swiss) {
     const scores = new Map(draw.order.map((player) => [player.id, 0]));
     for (const result of resolved.values()) {
       if (result.recorded) scores.set(result.winner, (scores.get(result.winner) || 0) + 1);
     }
     const column = element('section', '', 'draw-round club-bracket-standings');
-    column.append(element('h3', 'Victorias por jugador'));
+    column.append(element('h3', swiss ? 'Clasificación' : 'Victorias por jugador'));
     const matches = element('div', '', 'round-matches');
     const card = element('article', '', 'draw-match');
-    const ordered = [...draw.order].sort((a, b) => scores.get(b.id) - scores.get(a.id));
-    ordered.forEach((player, index) => {
+    const ordered = swiss ? swissStandings(draw) : [...draw.order].sort((a, b) => scores.get(b.id) - scores.get(a.id)).map((player) => ({player, points:scores.get(player.id)}));
+    ordered.forEach(({player, points, tiebreak}, index) => {
       const row = slotNode(player, 'bracket-standings', index);
-      const wins = scores.get(player.id);
-      row.append(element('small', String(wins), 'bracket-wins'));
+      const score = element('small', swiss ? points + ' pt · ' + tiebreak + ' desemp.' : String(points), 'bracket-wins');
+      if (swiss) score.title = 'Desempate: suma de puntos de tus rivales';
+      row.append(score);
       card.append(row);
     });
     matches.append(card);
@@ -178,9 +202,9 @@ export function drawBoard(draw, {
     canvas.append(column);
   }
 
-  if (lastMatch && (tree || double || shared || (league && winner))) {
+  if (lastMatch && (tree || double || shared || ((league || swiss) && winner))) {
     const column = element('section', '', 'draw-round draw-winner-round');
-    if (double) { column.dataset.bracketLane = 'champion'; column.style.gridColumn = String(doubleColumns + 2); }
+    if (double) { column.dataset.bracketLane = 'final'; column.style.gridColumn = String(finalColumn + 1); }
     column.append(element('h3', 'Campeón'));
     const matches = element('div', '', 'round-matches');
     const card = element('article', '', 'draw-match');
@@ -208,5 +232,5 @@ export function drawBoard(draw, {
 
   if (draw.format === 'SWISS' && preview) section.append(element('p', 'Los rivales de la próxima ronda se definen según los resultados.', 'field-help'));
   section.append(board);
-  return { section, cleanup: connectBracket(canvas, links, animateMatchIds) };
+  return { section, cleanup: tree || double ? connectBracket(canvas, links, animateMatchIds) : () => {} };
 }

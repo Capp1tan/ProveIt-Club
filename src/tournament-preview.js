@@ -1,3 +1,4 @@
+import { SWISS_MIN_COMPETITORS } from '../shared/tournament-swiss.ts';
 import { buildBracket } from '../shared/tournament-bracket.ts';
 import { bracketAvatar, bracketTeamMembers } from './bracket-person.js';
 import { drawBoard } from './tournament-bracket.js';
@@ -13,6 +14,12 @@ export function renderTournamentPreview(root, {
   help.className = 'bracket-preview-note';
   if (format === 'DOUBLE_ELIMINATION' && count < 3) {
     help.textContent = 'La doble eliminación necesita al menos 3 competidores.';
+    root.replaceChildren(help);
+    return () => {};
+  }
+
+  if (format === 'SWISS' && count < SWISS_MIN_COMPETITORS) {
+    help.textContent = 'El sistema suizo necesita al menos 4 competidores.';
     root.replaceChildren(help);
     return () => {};
   }

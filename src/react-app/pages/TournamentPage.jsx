@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { configureAmplify, getCurrentUser } from '../../auth-client.js';
 import { communityAction } from '../../community-api.js';
+import {swissRoundCount} from '../../../shared/tournament-swiss';
 import {isBotTestTournament,isTournamentTestBot} from '../../../shared/tournament-test-bots';
 import { getClubTournament, registeredProfiles, pendingRoomInvitations, watchTournamentLobby, ensureClubTournamentDraw, recordClubDuelResult } from '../../tournaments-api.js';
 import { loadBadges, badgeElements, initializeAccess } from '../../badges.js';
@@ -70,7 +71,7 @@ function resultPanel(t, profiles, user, onSaved) {
   }
   const canDecide = canDecideResult(t, profiles, user);
   if (!canDecide || !t.draw || !allEntriesPaid(t) || !tournamentIsLive(t)) return null;
-  if (t.format === 'SINGLE_ELIMINATION') return null;
+  if (['SINGLE_ELIMINATION', 'SWISS'].includes(t.format)) return null;
   const competitors = tournamentTeams.length ? tournamentTeams.map((team) => ({ id: team.id, name: team.name })) : t.participantIds.map((id, index) => ({ id, name: t.participantNames[index] }));
   for (const competitor of competitors) competitorNames.set(competitor.id, competitor.name);
   const details = node('details', '', 'tournament-panel tournament-decision'), summary = node('summary', 'Registrar decisión'); details.append(summary);
@@ -288,7 +289,7 @@ export default function TournamentPage() {
           const interactiveDecision = parsed && (tournamentIsLive(t) || repairWindowOpen)
             && canDecideResult(t, profiles, currentUser) && allEntriesPaid(t);
           const knockout = ['SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION'].includes(t.format);
-          const byMatch = knockout || t.format === 'ROUND_ROBIN';
+          const byMatch = knockout || t.format === 'ROUND_ROBIN' || t.format === 'SWISS';
           const finalMatchId = t.format === 'SINGLE_ELIMINATION' ? parsed?.rounds.at(-1)?.matches.at(-1)?.id
             : t.format === 'DOUBLE_ELIMINATION'
               ? (parsed?.rounds.some((round) => round.matches.some((match) => match.id === 'gf-reset')) ? 'gf-reset' : 'gf')
@@ -306,6 +307,9 @@ export default function TournamentPage() {
             }
             const closesTournament = !byMatch || matchId === finalMatchId;
             const name = parsed.order.find((player) => player.id === winnerProfileId)?.name || 'este competidor';
+            const closesSwiss = t.format === 'SWISS' && parsed.rounds.length >= swissRoundCount(parsed.order.length)
+              && [...resolveBracket(parsed).values()].filter((match) => match.playable).length === 1;
+            if (closesSwiss && !window.confirm('¿Guardar el último resultado y cerrar el torneo con la clasificación final?')) return;
             if (closesTournament && !window.confirm(`¿Confirmar a ${name} como ganador del torneo?`)) return;
             matchSaving = true;
             button.disabled = true;

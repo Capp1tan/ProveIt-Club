@@ -10,6 +10,8 @@ import { participantShareCents, tournamentCreationCostCents } from '../../../sha
 
 import { initialRosterStatus, initialTournamentStatus, isTournamentTestBot, tournamentTestBot } from '../../../shared/tournament-test-bots';
 
+import {SWISS_MIN_COMPETITORS} from '../../../shared/tournament-swiss';
+
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const formats = new Set(['DUEL', 'ROUND_ROBIN', 'SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION', 'SWISS', 'FREE_FOR_ALL']);
 type Arguments = {
@@ -105,6 +107,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   if(!prizeTitle && (prizeDescription || prizeHolder || prizeFunder))throw new Error('Agregá el nombre o importe del premio.');
 
   if (args.format === 'DUEL' && competitionCount !== 2) throw new Error(teams.length?'El enfrentamiento por equipos requiere exactamente dos equipos.':'El Duelo 1v1 requiere exactamente dos participantes.');
+  if (args.format === 'SWISS' && competitionCount < SWISS_MIN_COMPETITORS) throw new Error('El sistema suizo necesita al menos 4 competidores.');
   if (args.format === 'DOUBLE_ELIMINATION' && competitionCount < 3) throw new Error('La doble eliminación necesita al menos 3 competidores.');
   const judgeIds = ids(args.judgeIds, noJudge ? 0 : 1, 16, 'Jueces');
   if (judgeIds.some(isTournamentTestBot)) throw new Error('Los bots solo pueden participar como jugadores.');

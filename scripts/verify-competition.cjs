@@ -82,7 +82,7 @@ console.log(checks+' comprobaciones correctas: asistencia, reloj, permisos, sort
     if(command.constructor.name==='GetCommand')return {Item:structuredClone(a.TableName==='qa-tournaments'?row:{id:a.Key.id,nickname:'Juez',owner:'user-judge::test'})};
     const v=a.ExpressionAttributeValues;
     if(v[':oldDraw'])ok(v[':oldDraw'],row.draw);
-    row={...row,...(v[':draw']?{draw:v[':draw']}:{}),...(v[':winner']?{winnerProfileId:v[':winner'],status:'COMPLETED',decidedBySub:v[':sub']}:{}),updatedAt:v[':now']};
+    row={...row,...(v[':draw']?{draw:v[':draw']}:{}),...(v[':winner']?{winnerProfileId:v[':winner'],status:'COMPLETED',runnerUpProfileId:v[':second'],thirdPlaceProfileId:v[':third'],decidedBySub:v[':sub']}:{}),updatedAt:v[':now']};
     return {Attributes:structuredClone(row)};
   }};
   const matchId='rr1-1',match=resolveBracket(JSON.parse(row.draw)).get(matchId);
@@ -98,6 +98,42 @@ console.log(checks+' comprobaciones correctas: asistencia, reloj, permisos, sort
   const leagueEnd=await record('user-judge',match.left);
   ok(leagueEnd.status,'COMPLETED');ok(leagueEnd.draw,leagueSaved.draw);
   console.log('Todos contra todos: arbitraje, resultado por cruce, reintento y cierre independiente verificados.');
+
+  const {swissRoundCount,swissStandings}=require('../shared/tournament-swiss.ts');
+  for (const count of [4, 5, 7, 8, 16, 63, 64]) {
+    const players=Array.from({length:count}, (_,i)=>({id:'p'+i,name:'Jugador '+i}));
+    row={...row,format:'SWISS',participantIds:players.map(p=>p.id),participantNames:players.map(p=>p.name),
+      rosterStatuses:Array(count).fill('ACCEPTED'),judgeIds:[],arbitrationMode:'ORGANIZER',status:'READY',winnerProfileId:undefined,
+      entryFeeCents:0,draw:createDraw({...t,format:'SWISS'},players)};
+    const seen=new Set(),byes=new Set();
+    let lastResult;
+    for(let roundNumber=1;roundNumber<=swissRoundCount(count);roundNumber++){
+      const draw=JSON.parse(row.draw),round=draw.rounds.at(-1),resolved=resolveBracket(draw);
+      ok(draw.rounds.length,roundNumber);
+      ok(new Set(round.matches.flatMap(match=>[match.left?.playerId,match.right?.playerId]).filter(Boolean)).size,count);
+      if(roundNumber===1){
+        await assert.rejects(()=>record('other',players[0].id,round.matches[0].id),/organizador/);
+        await assert.rejects(()=>record('org',players[0].id),/encuentro/);
+        await assert.rejects(()=>record('org',players[0].id,'r2-1'),/encuentro disponible/);
+      }
+      for(const match of round.matches){
+        const state=resolved.get(match.id);
+        if(!state.playable){
+          assert(!byes.has(state.winner));byes.add(state.winner);continue;
+        }
+        const pairing=[state.left,state.right].sort().join('/');
+        assert(!seen.has(pairing));seen.add(pairing);
+        lastResult=[state.left,match.id];
+        await record('org',...lastResult);
+      }
+      ok(row.status,roundNumber===swissRoundCount(count)?'COMPLETED':'READY');
+    }
+    const standings=swissStandings(JSON.parse(row.draw)).map(entry=>entry.player.id);
+    ok([row.winnerProfileId,row.runnerUpProfileId,row.thirdPlaceProfileId],standings.slice(0,3));
+    if(count===8)assert.notEqual(lastResult[0],row.winnerProfileId);
+    ok((await record('org',...lastResult)).draw,row.draw);
+  }
+  console.log('Suizo: rondas, emparejamientos, pases libres, arbitraje y podio automático verificados.');
 
  }finally{[process.env.TOURNAMENT_TABLE_NAME,process.env.PROFILE_TABLE_NAME]=savedEnv;}
 })().catch(e=>{console.error(e);process.exitCode=1;});
