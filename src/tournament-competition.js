@@ -5,24 +5,25 @@ const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textConten
 export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
  if(!usesCompetition(t) || t.winnerProfileId)return null;
  if(!allEntriesPaid(t) || !t.rosterStatuses?.every(v=>v==='ACCEPTED'))return null;
+ const shared=t.format==='FREE_FOR_ALL';
  const manual=hasManualDraw(t),s=competitionState(t),root=el('section','','competition-actions rl-card'),mine=t.participantIds.find(id=>profiles.get(id)?.owner?.split('::')[0]===sub),start=competitionStart(t);
  if(Number.isFinite(start) && now>=start)return null;
  const message=el('p','','field-help');message.setAttribute('role','status');
  async function act(action,values){root.dataset.competitionBusy='true';root.querySelectorAll('button').forEach(b=>b.disabled=true);message.textContent='Guardando…';try{await tournamentCompetition(t.id,action,values);document.activeElement?.blur();await onChanged();}catch(e){delete root.dataset.competitionBusy;message.textContent=e.message;root.querySelectorAll('button').forEach(b=>b.disabled=false);}}
  if(!t.draw){
   if(attendanceReady(t) && sub===t.createdBySub){
-   const draw=el('button',manual?'Confirmar cruces elegidos':'Sortear participantes','primary-button');
+   const draw=el('button',shared?'Preparar prueba':manual?'Confirmar cruces elegidos':'Sortear participantes','primary-button');
    draw.type='button';draw.dataset.drawSchedule='';
    draw.disabled=now<Date.parse(t.startsAt);
    draw.addEventListener('click',()=>void act('DRAW_SCHEDULE',{}));
-   root.append(draw,el('p',manual?'La llave elegida se habilita a la hora programada.':'El sorteo se habilita a la hora programada.','field-help'));
-  }else root.append(el('p',manual?'Se usarán los cruces elegidos por el organizador.':'El organizador sorteará los cruces.'));
+   root.append(draw,el('p',shared?'La prueba se puede preparar a la hora programada.':manual?'La llave elegida se habilita a la hora programada.':'El sorteo se habilita a la hora programada.','field-help'));
+  }else root.append(el('p',shared?'El organizador preparará la prueba.':manual?'Se usarán los cruces elegidos por el organizador.':'El organizador sorteará los cruces.'));
 
  }
 
  const pending=pendingDrawApprovals(t,s);
  if(pending.length){root.append(el('p','La llave fue modificada. Inicio detenido hasta que los afectados acepten su nueva posición.','tournament-notice'));if(mine && pending.includes(mine)){const accept=el('button','Acepto la llave modificada','primary-button');accept.type='button';accept.addEventListener('click',()=>void act('ACCEPT_DRAW',{drawRevision:s.revision}));root.append(accept);}}
- if(t.draw && sub===t.createdBySub){
+ if(t.draw && !shared && sub===t.createdBySub){
  const details=el('details'),summary=el('summary','Cambiar posiciones antes del inicio'),form=el('form','','community-form'),from=el('select'),to=el('select'),reason=el('input');
  let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
  const competitors=teams.length?teams.map(team=>({id:team.id,name:team.name})):t.participantIds.map((id,i)=>({id,name:t.participantNames[i]}));

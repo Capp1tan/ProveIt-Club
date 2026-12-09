@@ -42,6 +42,7 @@ export function renderTournamentPreview(root, {
     details.className = 'bracket-preview-player';
     const nickname = document.createElement('span');
     nickname.textContent = name;
+    nickname.className = 'bracket-preview-name';
     if (player && !player.vacant && !player.members) details.append(bracketAvatar(player));
     details.append(nickname);
     if (canMove) {
@@ -82,7 +83,7 @@ export function renderTournamentPreview(root, {
       ? 'Arrastrá una tarjeta sobre otra o tocá dos tarjetas para intercambiarlas. El torneo usará este orden al confirmar los cruces.'
       : 'Los cruces se confirmarán en el orden elegido por el organizador.';
   } else if (format === 'FREE_FOR_ALL') {
-    help.textContent = 'Ejemplo con los invitados seleccionados. Todos compiten en la misma prueba.';
+    help.textContent = 'Todos hacen la misma prueba. Al terminar, el organizador o el juez registra el podio según las reglas.';
   } else {
     help.textContent = awaitingDraw
       ? 'Vista de ejemplo. Los cruces se definirán en el sorteo.'

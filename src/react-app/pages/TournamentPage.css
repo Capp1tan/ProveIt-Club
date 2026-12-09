@@ -13,7 +13,29 @@
 .react-tournament-content .tournament-cover .eyebrow{color:var(--site-accent);font-size:11px;font-weight:700;letter-spacing:.14em}
 .react-tournament-content .tournament-cover h1{margin:8px 0;font-size:clamp(30px,5vw,52px);line-height:1.05;letter-spacing:-.04em;overflow-wrap:anywhere}
 .react-tournament-content .tournament-cover p:not(.eyebrow){color:var(--site-muted);line-height:1.55}
-.react-bracket-stage{margin-top:18px}
+.react-app:has(> .react-tournament-page .react-bracket-stage) {
+  max-width: none;
+  padding-inline: clamp(12px, 2.2vw, 48px);
+}
+.react-tournament-page:has(.react-bracket-stage) .react-tournament-content > :not(.react-bracket-stage) {
+  max-width: 1180px;
+  margin-inline: auto;
+}
+.react-tournament-content .react-bracket-stage {
+  margin-top: 18px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  overflow: visible;
+}
+.react-bracket-stage .bracket-stage-preview { margin: 10px 0; }
+.react-bracket-stage .bracket-stage-heading { padding-inline: 0; }
+.react-shared-explainer { margin: 12px 0; color: var(--site-text); }
+.react-shared-explainer p { margin: 6px 0; color: var(--site-muted); }
+.react-shared-explainer a { display: inline-block; margin-top: 5px; color: var(--site-accent); }
+.react-shared-podium { margin-top: 14px; }
+.react-shared-podium summary { margin-bottom: 14px; }
 .react-bracket-stage .bracket-stage-heading h2{color:var(--site-text)}
 .react-bracket-stage .bracket-stage-preview{overflow:hidden}
 .react-tournament-content .real-lobby,.react-tournament-content .tournament-panel,.react-tournament-content .prize-showcase,.react-tournament-content .competition-actions{color:var(--site-text)}
@@ -53,14 +75,13 @@ html[data-theme=light] .react-tournament-content .tournament-cover-content,html[
 @media(max-width:700px){.react-tournament-page{padding-top:22px}.react-tournament-content .tournament-cover{min-height:150px}.react-tournament-content .react-tournament-chat{padding:14px}.react-tournament-heading{align-items:flex-start}}
 
 .react-tournament-content .bracket-player-entry { display: flex; flex-wrap: nowrap; }
-.react-tournament-content .bracket-player-copy { display: grid; gap: 4px; min-width: 0; }
-.react-tournament-content .bracket-player-copy .participant-name { overflow-wrap: anywhere; white-space: normal; }
+.react-tournament-content .bracket-player-copy { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: 4px; min-width: 0; }
 .react-tournament-content #tournamentDraw .draw-player > .bracket-player-entry {
   display: flex;
   min-width: 0;
   gap: 9px;
   padding: 5px 0;
 }
-.react-tournament-content #tournamentDraw .draw-player .participant-name { white-space: normal; }
+.react-tournament-content #tournamentDraw .draw-player .participant-name { white-space: nowrap; }
 .react-tournament-content #tournamentDraw .draw-player .club-badges { padding: 0; }
 .react-tournament-content #tournamentDraw .draw-player .club-badges:empty { display: none; }

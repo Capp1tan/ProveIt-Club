@@ -20,25 +20,31 @@ export function drawBoard(draw, {
   if (!preview) section.id = 'tournamentDraw';
 
   const header = element('header', '', 'bracket-reveal-header');
-  const status = element('h2', preview ? (draw.format === 'SWISS' ? 'Vista previa de la primera ronda' : 'Vista previa de la llave') : statusText || (winnerId ? 'Torneo finalizado' : 'Cruces sorteados'), 'bracket-reveal-status');
+  const shared = draw.format === 'FREE_FOR_ALL';
+  const status = element('h2', shared ? (preview ? 'Vista previa de la prueba' : statusText || 'Prueba compartida') : preview ? (draw.format === 'SWISS' ? 'Vista previa de la primera ronda' : 'Vista previa de la llave') : statusText || (winnerId ? 'Torneo finalizado' : 'Cruces sorteados'), 'bracket-reveal-status');
   status.setAttribute('aria-live', 'polite');
   header.append(status);
-  if (onChooseWinner) header.append(element('p', 'Tocá la tarjeta del ganador para registrar el resultado.', 'bracket-organizer-hint'));
+  if (onChooseWinner && !shared) header.append(element('p', 'Tocá la tarjeta del ganador para registrar el resultado.', 'bracket-organizer-hint'));
   section.append(header);
 
   const players = new Map(draw.order.map((player) => [player.id, player]));
   const board = element('div', '', 'draw-board');
   board.dataset.format = draw.format;
   board.setAttribute('role', 'region');
-  board.setAttribute('aria-label', preview ? 'Vista previa desplazable de la llave' : 'Llave del torneo');
+  board.setAttribute('aria-label', shared ? 'Participantes de la prueba' : preview ? 'Vista previa de la llave' : 'Llave del torneo');
   board.tabIndex = 0;
   const tree = ['DUEL', 'SINGLE_ELIMINATION'].includes(draw.format);
   const double = draw.format === 'DOUBLE_ELIMINATION';
   const swiss = draw.format === 'SWISS';
   const league = draw.format === 'ROUND_ROBIN';
-  const shared = draw.format === 'FREE_FOR_ALL';
   const canvas = element('div', '', 'draw-canvas');
-  if (tree || double) canvas.classList.add('club-bracket-aligned');
+  if (tree || double) {
+    canvas.classList.add('club-bracket-aligned');
+    const columnCount = tree ? draw.rounds.length + 1 : Math.max(2, ...['Ganadores', 'Perdedores', 'Final'].map(
+      (group) => draw.rounds.filter((round) => round.group === group).length + (group === 'Final' ? 1 : 0),
+    ));
+    canvas.style.setProperty('--bracket-columns', String(columnCount));
+  }
   if (double) canvas.classList.add('club-bracket-double');
   if (league || swiss) canvas.classList.add('club-bracket-league');
   if (shared) canvas.classList.add('club-bracket-shared');
@@ -94,12 +100,13 @@ export function drawBoard(draw, {
     }
 
     row.dataset.playerLabel = player.name;
+    row.title = player.name;
     row.dataset.playerId = player.id;
     row.append(playerButton?.(player.id, player.name, matchId) || element('span', player.name, 'participant-name'));
     if (selfPlayer?.(player.id)) row.append(element('small', 'Vos', 'draw-self'));
     const result = resolved.get(matchId);
     const matchWinner = result?.recorded ? result.winner
-      : (shared || draw.format === 'DUEL') && matchId === lastMatch?.id ? winnerId : null;
+      : draw.format === 'DUEL' && matchId === lastMatch?.id ? winnerId : null;
     if (matchWinner) {
       const advanced = matchWinner === player.id;
       row.dataset.winner = String(advanced);
@@ -144,7 +151,7 @@ export function drawBoard(draw, {
       : tree && draw.format === 'SINGLE_ELIMINATION' && round.matches.length === 2 ? 'Semifinales'
       : round.name;
     if (double && round.group !== 'Final') column.append(element('small', round.group, 'bracket-lane-label'));
-    column.append(element('h3', title));
+    column.append(element('h3', shared ? 'Participantes' : title));
     const matches = element('div', '', 'round-matches');
     column.append(matches);
 
@@ -171,7 +178,7 @@ export function drawBoard(draw, {
           card.append(slotNode(slot, match.id, index));
         }
       }
-      if (onChooseWinner && !winnerId && (match.entrants || resolved.get(match.id)?.playable)) {
+      if (onChooseWinner && !winnerId && resolved.get(match.id)?.playable) {
         for (const row of card.querySelectorAll('.draw-player[data-player-id]')) selectable(row, match, row.dataset.playerLabel);
       }
       matches.append(card);
@@ -202,7 +209,7 @@ export function drawBoard(draw, {
     canvas.append(column);
   }
 
-  if (lastMatch && (tree || double || shared || ((league || swiss) && winner))) {
+  if (lastMatch && (tree || double || ((league || swiss) && winner))) {
     const column = element('section', '', 'draw-round draw-winner-round');
     if (double) { column.dataset.bracketLane = 'final'; column.style.gridColumn = String(finalColumn + 1); }
     column.append(element('h3', 'Campeón'));
