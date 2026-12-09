@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { clubLeaderboard, communityAction } from '../../community-api.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
-import LadderMap from './LadderMap.jsx';
+import LadderMap, { LadderMapPrizes } from './LadderMap.jsx';
 import LadderZoom from './LadderZoom.jsx';
 import LadderAvatar from './LadderAvatar.jsx';
 import { mapLeagues } from './ladder-map-data.js';
@@ -127,8 +127,8 @@ export default function LeaderboardPage() {
   const selected = mapPlayers.find((row) => row.profileId === selectedId);
   const currentPlayer = mapPlayers.find((row) => row.profileId === profile?.id);
   const pointGap = currentPlayer && selected && currentPlayer.profileId !== selected.profileId ? selected.pp - currentPlayer.pp : null;
-  return <main className="react-content-page react-ladder-page">
-    <header className="react-ladder-heading"><div><p className="react-eyebrow">RANKING DEL CLUB</p><h1>Ladder de ProveIt.</h1></div></header>
+  return <main className={`react-content-page react-ladder-page${zoom ? '' : ' is-overview'}`}>
+    {zoom && <header className="react-ladder-heading"><div><p className="react-eyebrow">RANKING DEL CLUB</p><h1>Ladder de ProveIt.</h1></div></header>}
 
     <section className="react-ladder-explorer" aria-labelledby="ladder-map-title">
       <div className="react-ladder-map-controls">
@@ -138,10 +138,10 @@ export default function LeaderboardPage() {
           {mapLeagues.map(({ name }) => <button type="button" key={name} aria-pressed={zoom?.name === name} onClick={() => changeLeague(name)}>{name}</button>)}
         </nav>
       </div>
-      <div className={`react-ladder-map-layout${zoom ? ' is-league-view' : ''}`}>
+      <div className={`react-ladder-map-layout${zoom ? ' is-league-view' : ' is-overview'}`}>
         {zoom
           ? <LadderZoom key={zoom.id} league={zoom} rows={mapPlayers} selectedId={selectedId} onSelectPlayer={setSelectedId} currentId={profile?.id} prize={prizes?.find((item) => item.leagueId === zoom.id)} />
-          : <LadderMap onLeagueChange={(name) => changeLeague(name, true)} prizes={prizes} />}
+          : <LadderMap onLeagueChange={(name) => changeLeague(name, true)} />}
         <aside className="react-ladder-leaders" aria-labelledby="ladder-top-title">
           <h3 id="ladder-top-title">Top 3 del club</h3>
           {top?.length ? <ol>{top.map((row) => <li key={row.profileId}>
@@ -160,6 +160,7 @@ export default function LeaderboardPage() {
           <a className="react-ladder-table-link" href="#ladder-clasificacion">Ver clasificación completa ↓</a>
         </aside>
       </div>
+      {!zoom && <LadderMapPrizes prizes={prizes} onLeagueChange={(name) => changeLeague(name, true)} />}
     </section>
 
     <section id="ladder-clasificacion" className="react-ladder-panel" aria-label="Clasificación de jugadores">

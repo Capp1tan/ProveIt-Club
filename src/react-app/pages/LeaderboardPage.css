@@ -42,99 +42,155 @@
 .react-ladder-map-controls button[aria-pressed="true"] { border-color: var(--site-accent); background: var(--site-raised); }
 .react-ladder-map-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 278px); align-items: start; gap: clamp(16px, 3vw, 40px); }
 
+
+.react-ladder-page.is-overview { padding-block-start: clamp(20px, 4vw, 48px); }
+.react-ladder-page.is-overview .react-ladder-map-controls { margin-bottom: 12px; }
+.react-ladder-page.is-overview .react-ladder-map-controls h2 { font-size: .95rem; }
+.react-ladder-map-layout.is-overview {
+  position: relative;
+  display: block;
+  max-width: 1080px;
+  margin-inline: auto;
+  border: 1px solid var(--site-line);
+  border-radius: 18px;
+  background: #1a1c1e;
+}
 .react-ladder-map {
-  --ladder-art: var(--ladder-dark-art);
-  --map-gold: #f3cf78;
-  --map-prize-surface: #202236;
+  --map-crop-top: 8%;
+  --map-visible-fraction: .82;
   position: relative;
   isolation: isolate;
   container-type: inline-size;
-  min-width: 0;
-  color: var(--site-text);
+  aspect-ratio: 1241 / 1039;
+  overflow: clip;
+  border-radius: 17px;
+  color: #f5f3f1;
 }
-html[data-theme="light"] .react-ladder-map {
-  --ladder-art: var(--ladder-light-art);
-  --map-gold: #795517;
-  --map-prize-surface: #fffaf0;
+.react-ladder-terrain {
+  position: absolute;
+  top: calc(-1 * var(--map-crop-top) / var(--map-visible-fraction));
+  width: 100%;
+  height: auto;
+  display: block;
 }
-.react-ladder-art-window {
+.react-ladder-map::after {
+  content: '';
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #11121448, transparent 24%);
   pointer-events: none;
-  mask-image: radial-gradient(ellipse 72% 68% at center, #000 69%, transparent 100%);
 }
-.react-ladder-terrain { position: absolute; inset: 0; background: var(--ladder-art) center / 100% 100% no-repeat; }
-.react-ladder-map-label {
+.react-ladder-map h1 {
   position: absolute;
   z-index: 1;
-  transform: translateY(-50%);
-  padding: .15em .28em;
-  margin-left: -.28em;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font: inherit;
-  font-size: clamp(1rem, 4cqw, 2.05rem);
-  font-weight: 750;
+  top: 7%;
+  left: 6%;
+  margin: 0;
   color: inherit;
-  background: color-mix(in srgb, var(--site-bg) 68%, transparent);
-  cursor: zoom-in;
+  font-size: clamp(1.5rem, 5.8cqw, 3.85rem);
+  letter-spacing: -.045em;
+  line-height: 1.04;
+  text-shadow: 0 2px 12px #0b0b0ba8;
 }
-.react-ladder-map-label::after {
-  content: '';
-  display: block;
-  width: 2em;
-  height: 2px;
+.react-ladder-map-stop {
+  position: absolute;
+  z-index: 1;
+  top: calc((var(--anchor-y) - var(--map-crop-top)) / var(--map-visible-fraction));
+  left: var(--label-x);
+  width: calc(var(--anchor-x) - var(--label-x));
+  min-width: max-content;
+  display: flex;
+  align-items: center;
+  gap: clamp(3px, 1.4cqw, 16px);
+  transform: translateY(-50%);
+}
+.react-ladder-map-label {
+  padding: 4px 0;
+  min-height: 32px;
+  flex: none;
+  border: 0;
   border-radius: 4px;
-  margin-top: .18em;
-  background: var(--map-gold);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(.75rem, 2.16cqw, 1.38rem);
+  font-weight: 700;
+  cursor: zoom-in;
+  text-shadow: 0 1px 7px #000, 0 0 16px #000;
 }
-.react-ladder-map-label:hover { background: var(--site-raised); border-color: var(--site-line); }
-.react-ladder-map button:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 4px; }
-
-.react-ladder-prize-note {
+.react-ladder-map-label:hover { color: #e2c695; text-decoration: underline; text-underline-offset: .24em; }
+.react-ladder-map-label:focus-visible { outline: 2px solid #e2c695; outline-offset: 4px; }
+.react-ladder-map-leader-line { flex: 1; min-width: 0; border-top: 1px dashed #f4ebd47f; }
+.react-ladder-map-leader-line::after {
+  content: '';
   position: absolute;
-  z-index: 2;
-  transform: translate(-50%, -50%);
-  padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--map-gold) 40%, var(--site-line));
+  top: 50%;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #34312c;
+  border-radius: 50%;
+  background: #e2c695;
+  transform: translate(50%, -50%);
+}
+.react-ladder-overview-prizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  max-width: 1080px;
+  margin: 14px auto 0;
+}
+.react-ladder-overview-prizes button {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--site-line);
+  border-radius: 10px;
   background: var(--site-panel);
-  color: var(--map-gold);
-  border-radius: 15px;
-  font-size: clamp(.61rem, 1.55cqw, .78rem);
-  white-space: nowrap;
-}
-.react-ladder-prize-card {
-  --prize-width: clamp(105px, 24cqw, 194px);
-  position: absolute;
-  z-index: 3;
-  left: clamp(calc(var(--prize-width) / 2 + 2px), var(--prize-x), calc(100% - var(--prize-width) / 2 - 2px));
-  transform: translate(-50%, -50%);
-  width: var(--prize-width);
-  box-sizing: border-box;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--map-gold) 80%, var(--site-line));
-  border-radius: 13px;
-  background: var(--map-prize-surface);
   color: var(--site-text);
-  box-shadow: 0 10px 30px #0004, 0 0 24px color-mix(in srgb, var(--map-gold) 22%, transparent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-.react-ladder-prize-photo {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1.55;
-  background: radial-gradient(ellipse at 50% 68%, color-mix(in srgb, var(--map-gold) 24%, var(--map-prize-surface)), var(--map-prize-surface) 81%);
-  padding: 4px;
+.react-ladder-overview-prizes button:hover { border-color: var(--site-accent); }
+.react-ladder-overview-prizes img { width: 48px; height: 40px; border-radius: 5px; object-fit: contain; background: var(--site-raised); }
+.react-ladder-overview-prizes small { display: block; color: var(--site-muted); }
+.react-ladder-overview-prizes strong { font-size: .9rem; overflow-wrap: anywhere; }
+
+@media (min-width: 811px) {
+  .react-ladder-map-layout.is-overview .react-ladder-leaders {
+    position: absolute;
+    z-index: 2;
+    top: 36%;
+    right: 2.3%;
+    width: clamp(172px, 19.3%, 240px);
+    padding: 12px;
+    border: 0;
+    border-radius: 10px;
+    background: #151719a8;
+    color: #f5f3f1;
+  }
+  .react-ladder-map-layout.is-overview .react-ladder-leaders a { color: #f5f3f1; }
+  .react-ladder-map-layout.is-overview .react-ladder-leaders p,
+  .react-ladder-map-layout.is-overview .react-ladder-leaders small,
+  .react-ladder-map-layout.is-overview .react-ladder-leader-rank { color: #d0cecb; }
+  .react-ladder-map-layout.is-overview .react-ladder-leaders li { border-color: #e6ded540; }
+  .react-ladder-map-layout.is-overview .react-ladder-leaders li:first-child .react-ladder-leader-rank { color: #e2c695; }
+  .react-ladder-map-layout.is-overview .react-ladder-avatar { display: none; }
+  .react-ladder-map-layout.is-overview .react-ladder-leaders li { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
-.react-ladder-prize-photo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; border-radius: 8px; }
-.react-ladder-prize-copy {
-  display: grid;
-  gap: 4px;
-  padding: clamp(6px, 1.4cqw, 11px);
-  border-top: 1px solid color-mix(in srgb, var(--map-gold) 32%, var(--site-line));
+@media (max-width: 810px) {
+  .react-ladder-map { --map-crop-top: 0%; --map-visible-fraction: 1; aspect-ratio: 1241 / 1268; }
+  .react-ladder-map-layout.is-overview .react-ladder-leaders { position: static; margin: 0 10px 10px; }
 }
-.react-ladder-prize-copy span { font-size: clamp(.57rem, 1.35cqw, .76rem); color: var(--map-gold); font-weight: 720; }
-.react-ladder-prize-copy strong { font-size: clamp(.71rem, 2cqw, 1.12rem); line-height: 1.18; overflow-wrap: anywhere; }
+@media (max-width: 470px) {
+  .react-ladder-map-label { min-height: 36px; }
+  .react-ladder-map-leader-line::after { width: 4px; height: 4px; }
+}
 
 .react-ladder-avatar {
   flex: none;

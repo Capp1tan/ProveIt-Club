@@ -1,14 +1,12 @@
 import { ranks } from '../../../shared/league-ranks';
 import { mapLeagueOptions } from './ladder-league-options.js';
 
-export const mapWidth = 887;
-export const mapHeight = 1774;
-
+// Percentages of the panorama, aligned to the golden trail in the image.
 const overviewPositions = [
-  { label: [61, 1468], reward: [727, 1345] },
-  { label: [61, 1087], reward: [711, 916] },
-  { label: [61, 602], reward: [733, 437] },
-  { label: [61, 279], reward: [737, 243] },
+  { label: 5.4, anchor: [34.3, 69] },
+  { label: 8.1, anchor: [49.4, 57] },
+  { label: 8.1, anchor: [47.4, 43] },
+  { label: 8.1, anchor: [68.3, 30] },
 ];
 
 export const mapLeagues = mapLeagueOptions.map((league, index) => {

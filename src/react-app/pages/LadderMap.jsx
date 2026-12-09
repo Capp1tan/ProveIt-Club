@@ -1,33 +1,35 @@
-import darkArt from './ladder-dark.webp';
-import lightArt from './ladder-light.webp';
-import { mapHeight, mapLeagues, mapWidth } from './ladder-map-data.js';
+import olympus from './ladder-olympus.webp';
+import { mapLeagues } from './ladder-map-data.js';
 
-const artStyles = { '--ladder-dark-art': `url("${darkArt}")`, '--ladder-light-art': `url("${lightArt}")` };
-
-function PrizeCard({ prize, league, position }) {
-  if (!prize) return <span className="react-ladder-prize-note" style={position}>Premio por anunciar</span>;
-  return <aside className="react-ladder-prize-card" style={{ top: position.top, '--prize-x': position.left }} aria-label={`Premio de ${league.name}`}>
-    <div className="react-ladder-prize-photo"><img src={prize.imageUrl} alt="" loading="lazy" decoding="async" /></div>
-    <div className="react-ladder-prize-copy">
-      <span>Premio · {league.name}</span>
-      <strong>{prize.title}</strong>
+export default function LadderMap({ onLeagueChange }) {
+  return (
+    <div className="react-ladder-map">
+      <img className="react-ladder-terrain" src={olympus} alt="" width={1241} height={1268} decoding="async" />
+      <h1>Rumbo al Olimpo</h1>
+      {mapLeagues.map(({ id, name, label, anchor }) => (
+        <div key={id} className="react-ladder-map-stop" style={{ '--label-x': `${label}%`, '--anchor-x': `${anchor[0]}%`, '--anchor-y': `${anchor[1]}%` }}>
+          <button type="button" className="react-ladder-map-label" onClick={() => onLeagueChange(name)}>{name}</button>
+          <span className="react-ladder-map-leader-line" aria-hidden="true" />
+        </div>
+      ))}
     </div>
-  </aside>;
+  );
 }
 
-export default function LadderMap({ onLeagueChange, prizes }) {
-  const position = ([x, y]) => ({ left: `${100 * x / mapWidth}%`, top: `${100 * y / mapHeight}%` });
+export function LadderMapPrizes({ prizes, onLeagueChange }) {
+  const published = mapLeagues.flatMap((league) => {
+    const prize = prizes?.find(({ leagueId }) => leagueId === league.id);
+    return prize ? [{ league, prize }] : [];
+  });
+  if (!published.length) return null;
   return (
-    <div className="react-ladder-map" style={{ aspectRatio: `${mapWidth} / ${mapHeight}`, ...artStyles }}>
-      <div className="react-ladder-art-window" aria-hidden="true">
-        <div className="react-ladder-terrain" />
-      </div>
-      {mapLeagues.map((league) => (
-        <button key={league.id} type="button" className="react-ladder-map-label" style={position(league.label)} onClick={() => onLeagueChange(league.name)}>{league.name}</button>
+    <section className="react-ladder-overview-prizes" aria-label="Premios por ascenso">
+      {published.map(({ league, prize }) => (
+        <button key={league.id} type="button" onClick={() => onLeagueChange(league.name)}>
+          <img src={prize.imageUrl} alt="" loading="lazy" decoding="async" />
+          <span><small>Premio de {league.name}</small><strong>{prize.title}</strong></span>
+        </button>
       ))}
-      {mapLeagues.map((league) => (
-        <PrizeCard key={league.id} prize={prizes?.find((prize) => prize.leagueId === league.id)} league={league} position={position(league.reward)} />
-      ))}
-    </div>
+    </section>
   );
 }
