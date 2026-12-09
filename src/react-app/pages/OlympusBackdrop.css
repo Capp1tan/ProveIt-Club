@@ -1,0 +1,31 @@
+html:has(.react-home, .react-ladder-page) { container-type: inline-size; }
+
+body:has(.react-home, .react-ladder-page) {
+  --olympus-veil: linear-gradient(90deg, #11141890, #11141838 58%, #11141870),
+    linear-gradient(180deg, #13161938, transparent 42%, #13161993);
+  --olympus-header: #171a20a8;
+  min-width: 0;
+  isolation: isolate;
+}
+
+html[data-theme="light"] body:has(.react-home, .react-ladder-page) {
+  --olympus-veil: linear-gradient(110deg, #f4f4efdc, #e9ebefd1 44%, #e9ebefa0 100%);
+  --olympus-header: #f4f5efb8;
+}
+
+body:has(.react-home, .react-ladder-page)::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background-image: var(--olympus-veil), var(--olympus-art);
+  background-position: center, var(--olympus-position, center);
+  background-size: cover;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+html[data-theme] .react-app:has(.react-home, .react-ladder-page) > .react-topbar::before {
+  width: 100cqw;
+  background: var(--olympus-header);
+}

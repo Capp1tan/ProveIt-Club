@@ -1,6 +1,7 @@
-html:has(.react-home) { container-type: inline-size; }
-body:has(.react-home) { min-width: 0; }
-.react-app:has(.react-home) > .react-topbar::before { width: 100cqw; }
+body:has(.react-home) {
+  --olympus-art: url('./home-olympus.webp');
+  --olympus-position: 36% center;
+}
 .react-home { width: 100%; }
 .react-hero { --hero-blend: #111521; position: relative; isolation: isolate; min-height: 700px; display: block; margin: 0 calc(-1 * 5.2vw); overflow: visible; border: 0; }
 .react-hero::after { content: none; }
@@ -94,7 +95,9 @@ body:has(.react-home) { min-width: 0; }
 @media(prefers-reduced-motion:reduce) { .react-hero-images > img { transition: none; } .react-activity-track { animation: none; } .react-activity ul[aria-hidden=true] { display: none; } }
 html[data-theme="light"] .react-hero { --hero-blend: #f4f5ef; }
 html[data-theme="light"] .react-hero-copy h1 { color: #0b1030; }
-html[data-theme="light"] .react-champion-card { background: linear-gradient(155deg, #fff9e9, #f7f8fb 76%); }
+html[data-theme="light"] .react-hero-copy > p:not(.react-eyebrow) { color: #29374e; }
+html[data-theme="light"] .react-home .react-eyebrow { color: #424d86; }
+html[data-theme="light"] .react-champion-card { background: linear-gradient(155deg, #fff9e9e3, #f7f8fbcb 76%); }
 html[data-theme="light"] .react-champion-label { color: #765710; }
 html[data-theme="light"] .react-champion-name span { background: #fff; color: #765710; }
 html[data-theme="light"] .react-champion-card > p { color: #52637e; }
@@ -109,6 +112,7 @@ html[data-theme="light"] .react-champion-card .react-secondary { background: #ff
 .react-app:has(.react-home) .react-community,
 .react-app:has(.react-home) .react-reasons,
 .react-app:has(.react-home) .react-sponsors { width: min(1720px, calc(100% - 32px)); margin-left: 0; margin-right: auto; }
+html[data-theme="dark"] .react-champion-card { background: linear-gradient(155deg, #191a1bdb, #171a20bb 76%); }
 .react-champion-card.has-feature { display: grid; grid-template-columns: minmax(0, .9fr) minmax(420px, 1.1fr); align-items: stretch; gap: 0; min-height: 400px; padding: 0; overflow: visible; }
 .react-champion-copy { align-self: center; min-width: 0; padding: clamp(28px, 4vw, 58px); }
 .react-champion-feature { position: relative; isolation: isolate; z-index: 1; min-width: 0; min-height: 400px; overflow: visible; border: 0; border-radius: 0; background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, #747dff 12%, transparent), transparent 68%); }
@@ -163,7 +167,7 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   .react-champion-feature { min-height: 340px; }
   .react-winner-gallery-root { min-height: 340px; }
   .react-winner-gallery { inset-block: -28px; }
-  .react-winner-photo { border-radius: 11px; }
+  .react-winner-photo { max-width: calc(100% - 28px); border-radius: 11px; }
   .react-winner-gallery-dialog { width: 95vw; }
   .react-winner-gallery-expanded { max-height: 62vh; aspect-ratio: 4 / 3; }
 }
@@ -173,6 +177,7 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
 
 .react-hero-bracket {
   --demo-gold: #f0cf88;
+  --demo-line: #777e90;
   position: absolute;
   inset: 0 0 0 12%;
   display: grid;
@@ -180,7 +185,7 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   opacity: 0;
   transition: opacity 280ms ease-out;
 }
-html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; }
+html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line: #687489; }
 .react-hero-bracket-board {
   display: block;
   width: min(95%, 960px);
@@ -190,7 +195,7 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; }
   font-family: inherit;
 }
 .react-hero-bracket-round { fill: var(--site-muted); font-size: 13px; font-weight: 750; }
-.react-hero-bracket-line { fill: none; stroke: var(--site-line); stroke-width: 2; stroke-linejoin: round; }
+.react-hero-bracket-line { fill: none; stroke: var(--demo-line); stroke-width: 2; stroke-linejoin: round; }
 .react-hero-bracket-round.is-current { fill: var(--site-text); }
 .react-hero-bracket-trace, .react-hero-bracket-spark {
   fill: none;

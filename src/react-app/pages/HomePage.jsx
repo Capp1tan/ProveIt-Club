@@ -10,6 +10,7 @@ import { loadWinnerGallery } from '../../community-gallery.js';
 import { leagueEmblem } from '../../league-emblems.js';
 import WinnerGallery from '../components/WinnerGallery.jsx';
 import HeroBracketDemo from '../components/HeroBracketDemo.jsx';
+import './OlympusBackdrop.css';
 import './HomePage.css';
 
 const slides = [

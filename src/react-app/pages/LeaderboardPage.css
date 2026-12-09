@@ -1,3 +1,12 @@
+body:has(.react-ladder-page) {
+  --olympus-art: url('./ladder-olympus.webp');
+  --olympus-position: center 40%;
+}
+body:has(.react-ladder-map-layout.is-overview)::before {
+  inset: -38px;
+  filter: blur(32px);
+}
+
 .react-ladder-page { max-width: 1240px; }
 .react-ladder-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 26px; }
 .react-ladder-heading h1 { margin: 0; }
@@ -44,47 +53,41 @@
 
 
 .react-ladder-page.is-overview { padding-block-start: clamp(20px, 4vw, 48px); }
-.react-ladder-page.is-overview .react-ladder-map-controls { margin-bottom: 12px; }
+.react-ladder-page.is-overview .react-ladder-map-controls { position: relative; z-index: 2; margin-bottom: 12px; }
 .react-ladder-page.is-overview .react-ladder-map-controls h2 { font-size: .95rem; }
+@media (min-width: 811px) {
+  .react-ladder-page.is-overview .react-ladder-map-controls h2 { color: #f5f3f1; text-shadow: 0 1px 8px #111; }
+}
 .react-ladder-map-layout.is-overview {
   position: relative;
   display: block;
-  max-width: 1080px;
-  margin-inline: auto;
-  border: 1px solid var(--site-line);
-  border-radius: 18px;
-  background: #1a1c1e;
+  width: 100cqw;
+  margin-inline: calc(50% - 50cqw);
 }
 .react-ladder-map {
-  --map-crop-top: 8%;
-  --map-visible-fraction: .82;
+  --map-rise: clamp(160px, 13cqw, 215px);
+  --map-art-height: clamp(760px, 76cqw, 1940px);
   position: relative;
   isolation: isolate;
   container-type: inline-size;
-  aspect-ratio: 1241 / 1039;
-  overflow: clip;
-  border-radius: 17px;
+  width: 100%;
+  height: calc(var(--map-art-height) * .91 - var(--map-rise));
   color: #f5f3f1;
 }
 .react-ladder-terrain {
   position: absolute;
-  top: calc(-1 * var(--map-crop-top) / var(--map-visible-fraction));
+  z-index: -1;
+  inset: calc(-1 * var(--map-rise)) 0 auto;
   width: 100%;
-  height: auto;
+  height: var(--map-art-height);
+  object-fit: fill;
   display: block;
-}
-.react-ladder-map::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(180deg, #11121448, transparent 24%);
-  pointer-events: none;
+  mask-image: linear-gradient(180deg, transparent, #000 7%, #000 78%, transparent 91%);
 }
 .react-ladder-map h1 {
   position: absolute;
   z-index: 1;
-  top: 7%;
+  top: clamp(12px, 2.25cqw, 44px);
   left: 6%;
   margin: 0;
   color: inherit;
@@ -96,7 +99,7 @@
 .react-ladder-map-stop {
   position: absolute;
   z-index: 1;
-  top: calc((var(--anchor-y) - var(--map-crop-top)) / var(--map-visible-fraction));
+  top: calc(var(--map-art-height) * var(--anchor-y) - var(--map-rise));
   left: var(--label-x);
   width: calc(var(--anchor-x) - var(--label-x));
   min-width: max-content;
@@ -166,7 +169,7 @@
     position: absolute;
     z-index: 2;
     top: 36%;
-    right: 2.3%;
+    right: clamp(22px, 6cqw, 160px);
     width: clamp(172px, 19.3%, 240px);
     padding: 12px;
     border: 0;
@@ -184,7 +187,7 @@
   .react-ladder-map-layout.is-overview .react-ladder-leaders li { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 @media (max-width: 810px) {
-  .react-ladder-map { --map-crop-top: 0%; --map-visible-fraction: 1; aspect-ratio: 1241 / 1268; }
+  .react-ladder-map { --map-rise: 64px; --map-art-height: calc(100cqw * 1268 / 1241 + var(--map-rise)); }
   .react-ladder-map-layout.is-overview .react-ladder-leaders { position: static; margin: 0 10px 10px; }
 }
 @media (max-width: 470px) {

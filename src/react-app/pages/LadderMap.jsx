@@ -7,7 +7,7 @@ export default function LadderMap({ onLeagueChange }) {
       <img className="react-ladder-terrain" src={olympus} alt="" width={1241} height={1268} decoding="async" />
       <h1>Rumbo al Olimpo</h1>
       {mapLeagues.map(({ id, name, label, anchor }) => (
-        <div key={id} className="react-ladder-map-stop" style={{ '--label-x': `${label}%`, '--anchor-x': `${anchor[0]}%`, '--anchor-y': `${anchor[1]}%` }}>
+        <div key={id} className="react-ladder-map-stop" style={{ '--label-x': `${label}%`, '--anchor-x': `${anchor[0]}%`, '--anchor-y': anchor[1] / 100 }}>
           <button type="button" className="react-ladder-map-label" onClick={() => onLeagueChange(name)}>{name}</button>
           <span className="react-ladder-map-leader-line" aria-hidden="true" />
         </div>

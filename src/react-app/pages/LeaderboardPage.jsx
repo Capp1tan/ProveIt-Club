@@ -6,6 +6,7 @@ import LadderMap, { LadderMapPrizes } from './LadderMap.jsx';
 import LadderZoom from './LadderZoom.jsx';
 import LadderAvatar from './LadderAvatar.jsx';
 import { mapLeagues } from './ladder-map-data.js';
+import './OlympusBackdrop.css';
 import './LeaderboardPage.css';
 
 const leagues = [['ALL', 'Todas'], ...[...mapLeagues].reverse().map(({ name }) => [name, name]), ['Sin liga', 'Sin liga']];
