@@ -3,7 +3,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 
-import { read,fee,assertBillingAccess,ensureCheckout,publicCheckout } from '../billing/common';
+import { read,fee,creationExemption,assertBillingAccess,ensureCheckout,publicCheckout } from '../billing/common';
 import { assertVerifiedPhone, assertActiveAccount } from '../lifecycle';
 import { validateCover } from '../tournament-cover';
 import { participantShareCents, tournamentCreationCostCents } from '../../../shared/tournament-pricing';
@@ -150,10 +150,11 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
       invitedBySub: sub, createdAt: now, updatedAt: now, __typename: 'TournamentInvitation',
     }));
   const baseCreationCost=tournamentCreationCostCents(participantIds.length);
-  const organizerPays=payerMode==='ORGANIZER' && !pricing.freeEntries;
+  const exemptionSource=pricing.freeEntries?'FREE_CREATION':payerMode==='PARTICIPANTS'?'PARTICIPANTS_COVER_CREATION':(await creationExemption(sub)).source;
+  const organizerPays=!exemptionSource;
   // El payload permite al webhook publicar el torneo sólo después de confirmar el pago.
   const receipt={id:args.tournamentId,kind:'CREATION',createdBySub:sub,tournamentName:name,status:organizerPays?'PENDING':'EXEMPT',amountCents:organizerPays?baseCreationCost:0,participantAmountCents:item.entryFeeCents,currency:'ARS',paymentMode:pricing.mode,paymentProvider:pricing.paymentProvider,payerMode,...(organizerPays && pricing.paymentProvider==='MERCADOPAGO_QR'?{qrExternalReference:args.tournamentId}:{}),
-    exemptionSource:organizerPays?undefined:pricing.freeEntries?'FREE_CREATION':'PARTICIPANTS_COVER_CREATION',payload:JSON.stringify({tournament:{...item,creationPaymentStatus:'APPROVED',paymentMode:pricing.mode},invites}),expiresAt:args.startsAt,createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
+    exemptionSource:exemptionSource || undefined,payload:JSON.stringify({tournament:{...item,creationPaymentStatus:'APPROVED',paymentMode:pricing.mode},invites}),expiresAt:args.startsAt,createdAt:now,updatedAt:now,__typename:'TournamentPayment'};
   try{await db.send(new TransactWriteCommand({TransactItems:[
     {ConditionCheck:{TableName:process.env.CLAIM_TABLE_NAME!,Key:{id:'deleted-account:'+sub},ConditionExpression:'attribute_not_exists(id)'}},
     {Put:{TableName:process.env.PAYMENT_TABLE_NAME!,Item:receipt,ConditionExpression:'attribute_not_exists(id)'}},

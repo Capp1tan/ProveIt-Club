@@ -7,8 +7,27 @@ export function roomDeadline(t:any):number|null{
  const at=Date.parse(t.decidedAt);return Number.isFinite(at)?at+ROOM_GRACE_MS:null;
 }
 export function roomIsClosed(t:any,now=Date.now()):boolean{const deadline=roomDeadline(t);return deadline!==null && now>=deadline;}
+export const CHEST_CLAIM_WINDOW_MS=24*60*60*1000;
+export function chestClaimDeadline(t:any):number|null{
+ if(t?.status!=='COMPLETED' || !t.winnerProfileId || t.resultKind==='SANCTION' || t.creationPaymentStatus==='REVERSED' || t.deletedAt)return null;
+ const decided=Date.parse(t.decidedAt);
+ return Number.isFinite(decided)?decided+CHEST_CLAIM_WINDOW_MS:null;
+}
+export function canClaimTournamentChest(t:any,profileId:string):boolean{
+ const index=t.participantIds?.indexOf(profileId) ?? -1;
+ return index>=0 && (!t.rosterStatuses || t.rosterStatuses[index]==='ACCEPTED');
+}
 export function tournamentIsLive(t:any,now=Date.now()):boolean{
  return Boolean(t && allEntriesPaid(t) && !t.winnerProfileId && t.status==='READY' && t.draw && Number.isFinite(competitionStart(t)) && now>=competitionStart(t) && (!usesCompetition(t) || (attendanceReady(t) && pendingDrawApprovals(t).length===0)) && t.rosterStatuses?.length && t.rosterStatuses.every((s:string)=>s==='ACCEPTED'));
+}
+/** Incompleto al llegar la fecha programada. El organizador puede reprogramarlo. */
+export function tournamentConfirmationExpired(t:any,now=Date.now()):boolean{
+ if(!t || t.winnerProfileId || ['COMPLETED','CANCELLED','CANCELED','DELETED'].includes(t.status) || t.deletedAt)return false;
+ const start=competitionStart(t),scheduled=Number.isFinite(start)?start:Date.parse(t.startsAt);
+ return Number.isFinite(scheduled) && now>=scheduled && (
+  ['AWAITING_RESPONSES','NEEDS_REPLACEMENT'].includes(t.status) ||
+  t.rosterStatuses?.some((status:string)=>status!=='ACCEPTED') || !allEntriesPaid(t)
+ );
 }
 /** No inventamos podios: un duelo de dos personas sí determina el segundo puesto. */
 export function historyResult(t:any,profileId:string){

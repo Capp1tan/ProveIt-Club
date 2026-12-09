@@ -7,7 +7,14 @@ try{
  assert.equal(directoryStatus(t,now),'soon');
  const live={...t,id:'live',status:'READY',draw:'{}',startsAt:new Date(now-1000).toISOString(),rosterStatuses:['ACCEPTED','ACCEPTED','ACCEPTED']};
  assert.equal(directoryStatus(live,now),'live');
- assert.equal(directoryStatus({...live,entryFeeCents:50000,entryPaymentStatuses:['APPROVED','PENDING']},now),'soon');
+ assert.equal(directoryStatus({...live,entryFeeCents:50000,entryPaymentStatuses:['APPROVED','PENDING']},now),'expired');
+ const overdue={...t,id:'expired',startsAt:new Date(now).toISOString()};
+ assert.equal(directoryStatus(overdue,now),'expired');
+ assert.equal(directoryStatus(overdue,now-1),'soon');
+ assert.equal(directoryTone(overdue,now),'expired');
+ assert.equal(directoryStatus({...overdue,status:'NEEDS_REPLACEMENT'},now),'expired');
+ assert.equal(directoryStatus({...overdue,status:'CHECK_IN',rosterStatuses:Array(3).fill('ACCEPTED')},now),'soon');
+ assert.equal(directoryStatus({...overdue,startsAt:new Date(now+60000).toISOString()},now),'soon');
  assert.equal(directoryStatus({...live,startsAt:new Date(now+1000).toISOString()},now),'soon');
  const done={...t,id:'done',status:'COMPLETED',winnerProfileId:'p',decidedAt:new Date(now-30000).toISOString()};assert.equal(directoryStatus(done,now),'done');
  assert.equal(directoryRelation(t,'creator','x').organizer,true);
@@ -22,11 +29,11 @@ try{
  assert.equal(directoryBase([t], '',true,'other','p').length,1);
  assert.equal(directoryBase([t], '',true,'other','x').length,0);
  assert.equal(directoryBase([{...t,deletedAt:'today'},{...t,status:'DELETED'},{...t,status:'CANCELLED'}]).length,0);
- assert.deepEqual(directorySort([done,t,live],'smart',now).map(t=>t.id),['live','a','done']);
+ assert.deepEqual(directorySort([done,t,live,overdue],'smart',now).map(t=>t.id),['live','a','done','expired']);
  const recent={...t,id:'new',name:'Ajedrez',createdAt:'2026-11-03T16:00:00Z'};
  assert.equal(directorySort([t,recent],'recent',now)[0].id,'new');
  assert.equal(directorySort([t,recent],'name',now)[0].id,'new');
  assert.equal(directorySort([t,recent],'name',now).length,2);assert.deepEqual(directoryBase([]),[]);
  assert.equal(directoryTone(t,now),'pending');assert.equal(directoryTone({...t,rosterStatuses:Array(3).fill('ACCEPTED')},now),'waiting');assert.equal(directoryTone(live,now),'live');assert.equal(directoryBase([t,done],'',true,'other','p').length,1);
- console.log('26 comprobaciones correctas: estados, inscripciones pendientes, búsqueda, filtros propios, roles, rechazos y orden. Sin consultas a AWS.');
+ console.log('32 comprobaciones correctas: estados, vencimientos, inscripciones pendientes, búsqueda, filtros propios, roles, rechazos y orden. Sin consultas a AWS.');
 }finally{if(previous)require.extensions['.ts']=previous;else delete require.extensions['.ts'];}

@@ -81,7 +81,7 @@ function BillingManager() {
     <p>El costo de creación es de $1.000 hasta 10 participantes, $2.000 hasta 20 y $5.000 desde 21. Si el organizador reparte el costo, cada participante paga por lo menos el mínimo que configures abajo.</p>
     <form onSubmit={save} className="react-admin-form">
       <label>Mínimo de inscripción por participante (ARS)
-        <input type="number" min="500" max="1000000" step="0.01" required value={minimum} disabled={busy || !config} onChange={(event) => setMinimum(event.target.value)} />
+        <input type="number" min="0" max="1000000" step="0.01" required value={minimum} disabled={busy || !config} onChange={(event) => setMinimum(event.target.value)} />
       </label>
       <label>Proveedor de cobro
         <select value={provider} onChange={(event) => setProvider(event.target.value)}>

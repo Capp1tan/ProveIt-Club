@@ -37,11 +37,72 @@ global.fetch=async(url,options={})=>{url=String(url);if(!url.startsWith('https:/
 };
 const expect=(value,expected)=>{assert.deepEqual(value,expected);checks++;};
 (async()=>{
+ const {community:leaderboard}=require('../amplify/functions/community.ts');
+ const teamEvent={id:'team-result',status:'COMPLETED',createdAt:'2026-11-01T12:00:00Z',decidedAt:'2026-11-01T13:00:00Z',participantIds:['a','b','c','d'],rosterStatuses:Array(4).fill('ACCEPTED'),winnerProfileId:'team-a',teams:JSON.stringify([{id:'team-a',memberIds:['a','b']},{id:'team-b',memberIds:['c','d']}])};
+ const teamProfiles=teamEvent.participantIds.map(id=>({id,nickname:id,owner:id+'::'+id,visibility:'PUBLIC'}));
+ const teamRanking=await leaderboard({send:async({input})=>{
+  if(!input.ProjectionExpression)return {};
+  const rows=input.TableName==='PROFILE_TABLE_NAME'?teamProfiles:[teamEvent];
+  const fields=input.ProjectionExpression.split(',').map(field=>input.ExpressionAttributeNames?.[field] || field);
+  return {Items:rows.map(row=>Object.fromEntries(fields.map(field=>[field,row[field]])))};
+ }},'spectator',{action:'COMMUNITY_LEADERBOARD'});
+ expect(teamRanking.rows.map(row=>[row.profileId,row.pp]),[['a',35],['b',35],['c',25],['d',25]]);
+ const {leagueProgress}=require('../amplify/functions/leagues.ts');
+ const singleEvent=(id,rival,decidedAt)=>({...teamEvent,id,name:id,decidedAt,participantIds:['a',rival],rosterStatuses:['ACCEPTED','ACCEPTED'],winnerProfileId:'a',teams:undefined});
+ const limitEvents=[
+  singleEvent('one','b','2026-11-01T20:00:00Z'),singleEvent('two','c','2026-11-01T21:00:00Z'),
+  singleEvent('three','d','2026-11-01T22:00:00Z'),singleEvent('repeated','b','2026-11-01T23:01:00Z'),
+  singleEvent('daily-limited','e','2026-11-01T23:59:59Z'),singleEvent('next-day','f','2026-11-02T00:00:00Z'),
+ ];
+ const progressDb={send:async()=>({Items:structuredClone(limitEvents)})};
+ const ownProgress=await leagueProgress(progressDb,'a',undefined,true);
+ expect(ownProgress.pp,140);
+ expect(ownProgress.history.filter(event=>event.ppDailyLimit).map(event=>event.id),['daily-limited']);
+ expect((await leagueProgress(progressDb,'a')).history.some(event=>Object.hasOwn(event,'ppDailyLimit')),false);
+ const {participantShareCents,participationPricing}=require('../shared/tournament-pricing.ts');
+ const assertShare=(players,minimum,amount)=>expect(participantShareCents(players,minimum),amount);
+ assertShare(3,0,33334);
+ assertShare(10,0,10000);
+ assertShare(11,0,18182);
+ assertShare(20,0,10000);
+ assertShare(21,0,23810);
+ assertShare(64,0,7813);
+ assertShare(11,20000,20000);
+ assertShare(11,undefined,50000);
+ expect(participationPricing({amountCents:0},'LIVE').standardAmountCents,0);
+ expect(participationPricing({amountCents:-1},'LIVE').standardAmountCents,50000);
  const {handler:create}=require('../amplify/functions/create-tournament/handler.ts'),{respond}=require('../amplify/functions/respond-invitation/handler.ts'),{prepareEntry}=require('../amplify/functions/billing/entry.ts'),{reconcilePayment}=require('../amplify/functions/billing/common.ts'),{entryCheckoutId,assertEntryPaid}=require('../amplify/functions/billing/entry-policy.ts'),{allEntriesPaid}=require('../shared/tournament-room.ts');
  const webhook=require('../amplify/functions/payment-webhook/handler.ts').handler;
  const subs=['payer-a','payer-b','organizer'],ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'];
  put('BILLING_SETTINGS_TABLE_NAME',{id:'participation',enabled:true,freeEntries:false});
  subs.forEach(sub=>put('ACCOUNT_TABLE_NAME',{id:sub,phoneNumber:'+5491111111111'}));ids.forEach((id,i)=>put('PROFILE_TABLE_NAME',{id,nickname:'Jugador '+i,owner:subs[i]+'::'+subs[i]}));
+ const chestTournamentId='10000000-0000-4000-8000-000000000004';
+ const decidedAt=Date.parse('2026-11-01T13:00:00Z');
+ put('TOURNAMENT_TABLE_NAME',{id:chestTournamentId,name:'Torneo del cofre',status:'COMPLETED',winnerProfileId:ids[0],participantIds:ids,rosterStatuses:['ACCEPTED','ACCEPTED'],decidedAt:new Date(decidedAt).toISOString(),draw:'{}'});
+ const chests=new Map();
+ const claimDb={send:async command=>{
+  const {TableName,Key,Item}=command.input;
+  if(command.constructor.name==='GetCommand')return {Item:Key.pk?chests.get(key(Key)):read(TableName,Key.id)};
+  if(command.constructor.name==='PutCommand'){chests.set(key({pk:Item.pk,sk:Item.sk}),Item);return {};}
+  throw new Error('Operación de cofre inesperada');
+ }};
+ const action=(action,sub,profileId)=>leaderboard(claimDb,sub,{action:'COMMUNITY_'+action,tournamentId:chestTournamentId,targetProfileId:profileId});
+ const realNow=Date.now;
+ try{
+  Date.now=()=>decidedAt+86400000-1;
+  const room=await action('ROOM',subs[0],ids[0]);expect(room.roomClosed,true);expect(room.chestClaimUntil,decidedAt+86400000);expect(room.draw,undefined);
+  expect((await action('ROOM','other-account',ids[0])).chestClaimUntil,null);
+  await assert.rejects(()=>action('CHEST_CLAIM','other-account',ids[0]),/propios cofres/);checks++;
+  expect((await action('CHEST_STATUS',subs[0],ids[0])).expired,false);
+  expect((await action('CHEST_CLAIM',subs[0],ids[0])).alreadyClaimed,false);
+  expect((await action('CHEST_CLAIM',subs[0],ids[0])).alreadyClaimed,true);
+  expect(chests.size,1);
+  Date.now=()=>decidedAt+86400000;
+  expect((await action('CHEST_STATUS',subs[1],ids[1])).expired,true);
+  await assert.rejects(()=>action('CHEST_CLAIM',subs[1],ids[1]),/cerró el plazo/);checks++;
+  expect((await action('ROOM',subs[0],ids[0])).chestClaimUntil,null);
+  expect([...chests.values()][0].status,'AVAILABLE');
+ }finally{Date.now=realNow;}
  const tid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',args={tournamentId:tid,name:'Torneo de prueba local',activity:'Duelo',description:'Reglas de prueba suficientes',format:'DUEL',participantIds:ids,judgeIds:[],arbitrationMode:'ORGANIZER',startsAt:new Date(Date.now()+3600000).toISOString(),timeZone:'America/Argentina/Buenos_Aires'};
  const receipt=await create({identity:{sub:'organizer'},arguments:args});expect(receipt.status,'EXEMPT');expect(receipt.amountCents,0);expect(calls.length,0);expect(read('TOURNAMENT_TABLE_NAME',tid).entryFeeCents,50000);
  const retry=await create({identity:{sub:'organizer'},arguments:args});expect(retry.id,receipt.id);expect(calls.length,0);
@@ -121,12 +182,50 @@ const expect=(value,expected)=>{assert.deepEqual(value,expected);checks++;};
  expect(drawn.status,'READY');assert.ok(read('TOURNAMENT_TABLE_NAME',liveId).draw);checks++;
  // Gratuidad global: sólo el administrador puede activarla; no se abre MP.
  const {handler:billing}=require('../amplify/functions/billing/handler.ts');put('CLAIM_TABLE_NAME',{id:'creator',accountSub:'organizer'});
+ const {handler:adminConsole}=require('../amplify/functions/admin-console/handler.ts');
+ const {handler:clubAccount}=require('../amplify/functions/club-account/handler.ts');
+ const adminActions=['ACCESS','USERS','USER','AVATAR','MESSAGES','RECORD','FEATURE_TOURNAMENT','SET_CREATION_EXEMPTION','GALLERY_LIST','GALLERY_UPLOAD','GALLERY_SAVE','GALLERY_DELETE','LEAGUE_PRIZE_LIST','LEAGUE_PRIZE_UPLOAD','LEAGUE_PRIZE_SAVE','LEAGUE_PRIZE_REMOVE'];
+ const ordinaryAccount={sub:subs[0],username:'organizer'};
+ for(const action of adminActions){
+  await assert.rejects(()=>adminConsole({identity:ordinaryAccount,arguments:{action}}),/exclusivo del administrador/);checks++;
+ }
+ await assert.rejects(()=>adminConsole({arguments:{action:'ACCESS'}}),/Iniciá sesión/);checks++;
+ expect(JSON.parse(await adminConsole({identity:{sub:'organizer'},arguments:{action:'ACCESS'}})).allowed,true);
+ for(const fieldName of ['setClubPhoneOptional','manageClubBadge']){
+  await assert.rejects(()=>clubAccount({fieldName,identity:ordinaryAccount,arguments:{profileId:ids[0],phoneOptional:true,code:'VERIFIED',enabled:true}}),/Sólo el Creador/);checks++;
+ }
+ for(const action of ['COMMUNITY_REPORTS','COMMUNITY_REVIEW']){
+  await assert.rejects(()=>community(db,subs[0],{action,status:'CONFIRMED',reason:'Prueba aislada'}),/administrador|Revisión inválida/);checks++;
+ }
  await assert.rejects(()=>billing({fieldName:'setTournamentFee',identity:{sub:subs[0]},arguments:{amountCents:50000,enabled:true,freeEntries:true}}),/Sólo/);checks++;
  const free=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:true}});expect(free.freeEntries,true);expect(free.participantAmountCents,0);expect(free.standardAmountCents,70000);
  const freeId='ffffffff-ffff-4fff-8fff-ffffffffffff',beforeFree=calls.length;await create({identity:{sub:'organizer'},arguments:{...args,tournamentId:freeId}});expect(read('TOURNAMENT_TABLE_NAME',freeId).entryFeeCents,0);
  for(let i=0;i<2;i++)await respond({identity:{sub:subs[i]},arguments:{invitationId:freeId+':'+i,accept:true,acceptTerms:true,termsVersion:1,acceptOrganizerDecision:true}});
  expect(read('TOURNAMENT_TABLE_NAME',freeId).rosterStatuses,['ACCEPTED','ACCEPTED']);expect(calls.length,beforeFree);expect(allEntriesPaid(read('TOURNAMENT_TABLE_NAME',freeId)),true);
  const paidAgain=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:false}});expect(paidAgain.participantAmountCents,70000);expect(read('TOURNAMENT_TABLE_NAME',freeId).entryFeeCents,0);expect(read('TOURNAMENT_TABLE_NAME',tid).entryFeeCents,50000);
+ expect((await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:0,enabled:true}})).standardAmountCents,0);
+ await assert.rejects(()=>billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:-1,enabled:true}}),/mínimo/);checks++;
+ await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true}});
+ put('CLAIM_TABLE_NAME',{id:'creation-exempt:granted-organizer',enabled:true,revision:1});
+ const getFee=sub=>billing({fieldName:'getTournamentFee',identity:{sub},arguments:{}});
+ expect((await getFee('granted-organizer')).exemptionSource,'ADMIN');
+ expect((await getFee('organizer')).exemptionSource,'CREATOR');
+ expect((await getFee('other-organizer')).exempt,false);
+ const exemptTournamentId='10000000-0000-4000-8000-000000000001';
+ const checkoutCount=calls.length;
+ const exemptReceipt=await create({identity:{sub:'granted-organizer'},arguments:{...args,payerMode:'ORGANIZER',tournamentId:exemptTournamentId}});
+ expect(exemptReceipt.status,'EXEMPT');expect(exemptReceipt.amountCents,0);expect(calls.length,checkoutCount);
+ expect(read('TOURNAMENT_TABLE_NAME',exemptTournamentId).entryFeeCents,0);
+ expect(read('INVITATION_TABLE_NAME',exemptTournamentId+':0').status,'PENDING');
+ const sharedTournamentId='10000000-0000-4000-8000-000000000002';
+ await create({identity:{sub:'granted-organizer'},arguments:{...args,payerMode:'PARTICIPANTS',tournamentId:sharedTournamentId}});
+ expect(read('TOURNAMENT_TABLE_NAME',sharedTournamentId).entryFeeCents,70000);
+ put('CLAIM_TABLE_NAME',{id:'creation-exempt:granted-organizer',enabled:false,revision:2});
+ const chargedTournamentId='10000000-0000-4000-8000-000000000003';
+ const chargedReceipt=await create({identity:{sub:'granted-organizer'},arguments:{...args,payerMode:'ORGANIZER',tournamentId:chargedTournamentId}});
+ expect(chargedReceipt.status,'PENDING');expect(chargedReceipt.amountCents,100000);
+ expect(read('TOURNAMENT_TABLE_NAME',chargedTournamentId),undefined);
+ expect((await create({identity:{sub:'granted-organizer'},arguments:{...args,payerMode:'ORGANIZER',tournamentId:exemptTournamentId}})).status,'EXEMPT');
  const preserve=await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true,freeEntries:true}});expect(preserve.freeEntries,true);
  await billing({fieldName:'setTournamentFee',identity:{sub:'organizer'},arguments:{amountCents:70000,enabled:true}});expect(read('BILLING_SETTINGS_TABLE_NAME','participation').freeEntries,true);
  process.env.MERCADOPAGO_MODE='test';await require('../amplify/functions/billing/common.ts').assertBillingAccess(subs[0]);checks++;process.env.MERCADOPAGO_MODE='live';

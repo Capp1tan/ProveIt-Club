@@ -16,7 +16,8 @@ try{
  const ready={...base,status:'READY',startsAt:new Date(now-1000).toISOString(),draw:'{}',rosterStatuses:['ACCEPTED','ACCEPTED']};
  assert.equal(homeActivity([ready],now)[0].tone,'live');
  assert.equal(homeActivity([{...ready,startsAt:new Date(now+1000).toISOString()}],now)[0].tone,'lobby');
- assert.notEqual(homeActivity([{...ready,entryFeeCents:50000,entryPaymentStatuses:['APPROVED','PENDING']}],now)[0].tone,'live');
+ assert.equal(homeActivity([{...ready,entryFeeCents:50000,entryPaymentStatuses:['APPROVED','PENDING']}],now).length,0);
+ assert.equal(homeActivity([{...base,startsAt:new Date(now).toISOString(),featured:true}],now).length,0);
  const done={...ready,status:'COMPLETED',winnerProfileId:'a',winnerName:'Ana',decidedAt:new Date(now-1000).toISOString()};
  assert.match(homeActivity([done],now)[0].text,/Ana ganó Copa del club/);
  assert.equal(homeActivity([done],now)[0].href,'/torneo.html?id=match');
@@ -29,5 +30,5 @@ try{
  assert.equal(latestChampion([ready]),null);
  assert.equal(homeActivity(Array.from({length:30},(_,i)=>({...base,id:String(i)})),now).length,12);
  assert.deepEqual(homeActivity([],now),[]);
- console.log('20 comprobaciones correctas: estados reales, confirmaciones, privacidad, cobros pendientes, campeón y salas cerradas.');
+ console.log('21 comprobaciones correctas: estados reales, vencimientos, privacidad, cobros pendientes, campeón y salas cerradas.');
 }finally{if(previous)require.extensions['.ts']=previous;else delete require.extensions['.ts'];}

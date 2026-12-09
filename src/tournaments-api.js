@@ -29,8 +29,8 @@ export async function listClubTournaments() {
   } while (nextToken);
   return tournaments.filter(t=>!t.deletedAt && t.status!=='DELETED').sort((a,b) => b.createdAt.localeCompare(a.createdAt));
 }
-export async function getClubTournament(id) {
-  return communityAction('ROOM',{tournamentId:id});
+export async function getClubTournament(id, profileId) {
+  return communityAction('ROOM',{tournamentId:id,...(profileId?{targetProfileId:profileId}:{})});
 }
 
 

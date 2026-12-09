@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typ
 const previous=require.extensions['.ts'];
 require.extensions['.ts']=(module,file)=>module._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
 try{
- const {ROOM_GRACE_MS,roomDeadline,roomIsClosed,tournamentIsLive,historyResult,validatePodium}=require('../shared/tournament-room.ts');
+ const {ROOM_GRACE_MS,roomDeadline,roomIsClosed,tournamentIsLive,historyResult,validatePodium,chestClaimDeadline,canClaimTournamentChest}=require('../shared/tournament-room.ts');
  const {assertOpenTournamentRoom}=require('../amplify/functions/lifecycle.ts');
  const start=Date.parse('2026-10-28T12:00:00Z'),end=start+60000;
  const ready={status:'READY',startsAt:new Date(start).toISOString(),draw:'{}',rosterStatuses:['ACCEPTED','ACCEPTED'],participantIds:['a','b']};
@@ -17,6 +17,12 @@ try{
  assert.throws(()=>assertOpenTournamentRoom(completed,end+ROOM_GRACE_MS),/sala.*cerró/);
  assert.throws(()=>assertOpenTournamentRoom({...completed,deletedAt:'today'},end),/eliminado/);
  assert.equal(roomDeadline(ready),null);assert.equal(roomDeadline({...completed,decidedAt:'invalid'}),null);
+ assert.equal(chestClaimDeadline(completed),end+86400000);
+ assert.equal(chestClaimDeadline({...completed,resultKind:'SANCTION'}),null);
+ assert.equal(chestClaimDeadline({...completed,creationPaymentStatus:'REVERSED'}),null);
+ assert.equal(chestClaimDeadline({...completed,decidedAt:'invalid'}),null);
+ assert.equal(canClaimTournamentChest(completed,'a'),true);
+ assert.equal(canClaimTournamentChest({...completed,rosterStatuses:['PENDING','ACCEPTED']},'a'),false);
  assert.equal(historyResult(completed,'a').placement,1);assert.equal(historyResult(completed,'b').placement,2);
  assert.equal(historyResult({...completed,participantIds:['a','b','c']},'b').placement,null);
  assert.equal(historyResult({...completed,participantIds:['a','b','c']},'b').resultTone,'bronze');
@@ -27,5 +33,5 @@ try{
  assert.throws(()=>validatePodium(['a','b','c'],'a',null,'c'),/segundo/);
  assert.throws(()=>validatePodium(['a','b','c'],'a','x',null),/distintos/);
  assert.deepEqual(validatePodium(['a','b'],'a'),{runnerUp:'b',thirdPlace:null});
- console.log('24 comprobaciones correctas: inicio real, cierre en el límite, chat bloqueado y podios sin inventar puestos.');
+ console.log('30 comprobaciones correctas: inicio, cierre de sala, plazo de cofre, elegibilidad y podios.');
 }finally{if(previous)require.extensions['.ts']=previous;else delete require.extensions['.ts'];}

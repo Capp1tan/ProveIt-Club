@@ -1,6 +1,6 @@
 import {S3Client,GetObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
-import {roomDeadline,roomIsClosed,historyResult,allEntriesPaid} from '../../shared/tournament-room';
+import {roomDeadline,roomIsClosed,historyResult,allEntriesPaid,canClaimTournamentChest,chestClaimDeadline} from '../../shared/tournament-room';
 import {ranks} from '../../shared/league-ranks';
 import {DynamoDBDocumentClient,QueryCommand,ScanCommand} from '@aws-sdk/lib-dynamodb';
 
@@ -29,16 +29,17 @@ export function scoreLeagueEvents(profileId:string,events:any[]){
   t.participantIds.every((_:string,i:number)=>t.rosterStatuses?.[i]==='ACCEPTED') &&
   t.createdAt>=LEAGUE_START && t.decidedAt>=LEAGUE_START && t.resultKind!=='SANCTION')
   .sort((a,b)=>a.decidedAt.localeCompare(b.decidedAt) || a.id.localeCompare(b.id));
- let pp=0;const credited:any[]=[],seen=new Set<string>(),groups=new Set<string>(),days=new Map<string,number>();
+ let pp=0;const credited:any[]=[],seen=new Set<string>(),groups=new Set<string>(),days=new Map<string,number>(),dailyLimited=new Set<string>();
  for(const t of candidates){
   const day=t.decidedAt.slice(0,10),rivals=t.participantIds.filter((id:string)=>id!==profileId).sort();
   const group=day+':'+rivals.join(',');
-  if(seen.has(t.id) || groups.has(group) || (days.get(day) || 0)>=3)continue;
+  if(seen.has(t.id) || groups.has(group))continue;
+  if((days.get(day) || 0)>=3){dailyLimited.add(t.id);continue;}
   seen.add(t.id);groups.add(group);days.set(day,(days.get(day) || 0)+1);
   pp+=25+(isEventWinner(t,profileId)?10:0);credited.push(t);
  }
  const index=ranks.reduce((result,rank,i)=>pp>=rank.minimum?i:result,-1);
- return {pp,index,rank:index>=0?ranks[index]:null,credited};
+ return {pp,index,rank:index>=0?ranks[index]:null,credited,dailyLimited};
 }
 
 /** Lectura derivada y sin escrituras: cada torneo cuenta como máximo una vez.
@@ -46,7 +47,7 @@ export function scoreLeagueEvents(profileId:string,events:any[]){
  * revertido. Máximo tres torneos por día UTC y un evento por grupo de rivales/día.
  * Es una progresión del club, no una calificación oficial de habilidad ni dinero.
  */
-export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,accountSub?:string){
+export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,accountSub?:string,ownProfile=false){
  const events:any[]=[];let key;
  do{
   const page=await db.send(new ScanCommand({TableName:process.env.TOURNAMENT_TABLE_NAME!,
@@ -56,7 +57,7 @@ export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,
    ExpressionAttributeNames:{'#name':'name','#status':'status'}}));
   events.push(...(page.Items || []));key=page.LastEvaluatedKey;
  }while(key);
- const {pp,index,rank:current,credited}=scoreLeagueEvents(profileId,events);
+ const {pp,index,rank:current,credited,dailyLimited}=scoreLeagueEvents(profileId,events);
  const accepted=events.filter(t=>{
   const pi=(t.participantIds || []).indexOf(profileId),ji=(t.judgeIds || []).indexOf(profileId);
   const rosterIndex=pi>=0?pi:(t.participantIds || []).length+ji;
@@ -81,6 +82,7 @@ export async function leagueProgress(db:DynamoDBDocumentClient,profileId:string,
     canCommentOnJudge:t.status==='COMPLETED' && t.participantIds.includes(profileId) &&
       t.judgeIds?.some((id:string,index:number)=>id!==profileId && t.rosterStatuses?.[t.participantIds.length+index]==='ACCEPTED'),
     role:t.participantIds.includes(profileId)?'Participante':'Juez',...historyResult(t,profileId),coverUrl,
-    roomClosed:roomIsClosed(t),roomClosesAt:roomDeadline(t)};
+    roomClosed:roomIsClosed(t),roomClosesAt:roomDeadline(t),
+    ...(ownProfile?{chestClaimUntil:canClaimTournamentChest(t,profileId)?chestClaimDeadline(t):null,ppDailyLimit:dailyLimited.has(t.id)}:{})};
   }))};
 }

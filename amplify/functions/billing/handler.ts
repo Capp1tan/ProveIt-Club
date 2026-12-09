@@ -1,6 +1,7 @@
 import {prepareEntry} from './entry';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { assertActiveAccount } from '../lifecycle';
+import { isParticipantMinimum } from '../../../shared/tournament-pricing';
 import { db,table,read,fee,mode,isCreator,creationExemption,assertBillingAccess,ensureCheckout,publicCheckout,mp,reconcilePayment,reconcileMercadoPagoQrOrder,renewMercadoPagoQr,finishEntry } from './common';
 type Event={fieldName?:string;info?:{fieldName:string};identity?:{sub?:string};arguments:Record<string,any>};
 export const handler=async(event:Event)=>{
@@ -8,18 +9,20 @@ export const handler=async(event:Event)=>{
   await assertActiveAccount(sub);
   const args=event.arguments || {},operation=event.fieldName || event.info?.fieldName || ('amountCents' in args?'setTournamentFee':args.checkoutId?'checkTournamentPayment':'getTournamentFee');
   if(operation==='getTournamentFee'){
-    const pricing=await fee();return {...pricing,exempt:true,exemptionSource:'FREE_CREATION',canPay:true};
+    const pricing=await fee();
+    const exemptionSource=pricing.freeEntries?'FREE_CREATION':(await creationExemption(sub)).source;
+    return {...pricing,exempt:Boolean(exemptionSource),exemptionSource,canPay:true};
   }
   if(operation==='setTournamentFee') {
     if(!await isCreator(sub))throw new Error('Sólo el Creador puede cambiar la tarifa.');
-    if(!Number.isSafeInteger(args.amountCents) || args.amountCents<50000 || args.amountCents>100000000 || typeof args.enabled!=='boolean')throw new Error('Revisá el precio. La inscripción mínima es de $500 ARS.');
+    if(!isParticipantMinimum(args.amountCents) || typeof args.enabled!=='boolean')throw new Error('El mínimo por participante debe estar entre $0 y $1.000.000 ARS.');
     if(args.freeEntries!=null && typeof args.freeEntries!=='boolean')throw new Error('Revisá la opción de inscripciones gratis.');
     const provider=args.paymentProvider ?? (await fee()).paymentProvider;
     if(!['MERCADOPAGO','MERCADOPAGO_QR'].includes(provider))throw new Error('Elegí un proveedor de pago válido.');
     if(provider==='MERCADOPAGO_QR' && !(await fee()).mercadoPagoQrReady)throw new Error('Para activar el QR interoperable primero hay que configurar la caja de Mercado Pago.');
     const freeUpdate=typeof args.freeEntries==='boolean';
     await db.send(new UpdateCommand({TableName:table('BILLING_SETTINGS_TABLE_NAME'),Key:{id:'participation'},UpdateExpression:'SET amountCents=:a, enabled=:e, paymentProvider=:provider, updatedAt=:now, createdAt=if_not_exists(createdAt,:now), #t=:t'+(freeUpdate?', freeEntries=:free':''),ExpressionAttributeNames:{'#t':'__typename'},ExpressionAttributeValues:{...(freeUpdate?{':free':args.freeEntries}:{}),':provider':provider,':a':args.amountCents,':e':args.enabled,':now':new Date().toISOString(),':t':'BillingSettings'}}));
-    const pricing=await fee();return {...pricing,exempt:true,canPay:true};
+    const pricing=await fee();return {...pricing,exempt:true,exemptionSource:pricing.freeEntries?'FREE_CREATION':'CREATOR',canPay:true};
   }
   await assertBillingAccess(sub);
   if(operation==='prepareTournamentEntryPayment')return prepareEntry(sub,args);

@@ -5,6 +5,7 @@ import {S3Client,GetObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import {randomUUID} from 'node:crypto';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {assertActiveAccount,assertActiveTournament,roomDeadline,roomIsClosed} from './lifecycle';
+import {canClaimTournamentChest,chestClaimDeadline} from '../../shared/tournament-room';
 import {leagueProgress,scoreLeagueEvents,ranks} from './leagues';
 import {coverAction} from './tournament-cover';
 import {drawChestReward} from '../../shared/chest-rewards';
@@ -19,8 +20,12 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
  if(a.action==='COMMUNITY_ROOM'){
   if(typeof a.tournamentId!=='string' || !/^[a-f0-9-]{36}$/i.test(a.tournamentId))throw new Error('Torneo inválido.');
   const t=await get('TOURNAMENT_TABLE_NAME',a.tournamentId);if(!t || t.deletedAt || t.status==='DELETED')return null;assertActiveTournament(t);const serverNow=Date.now();
-  // Una sala cerrada sólo devuelve el aviso, nunca los mensajes ni el contenido de la sala.
-  return roomIsClosed(t,serverNow)?{id:t.id,name:t.name,roomClosed:true,roomClosesAt:roomDeadline(t),serverNow}:{...t,roomClosesAt:roomDeadline(t),serverNow};
+  if(!roomIsClosed(t,serverNow))return {...t,roomClosesAt:roomDeadline(t),serverNow};
+  // Tras el cierre sólo se devuelve el aviso y, al participante, el plazo de su cofre.
+  const deadline=chestClaimDeadline(t);
+  const eligible=deadline!==null && serverNow<deadline && typeof a.targetProfileId==='string' &&
+   canClaimTournamentChest(t,a.targetProfileId) && owner(await get('PROFILE_TABLE_NAME',a.targetProfileId))===sub;
+  return {id:t.id,name:t.name,roomClosed:true,roomClosesAt:roomDeadline(t),chestClaimUntil:eligible?deadline:null,serverNow};
  }
  const social=async(pk:string,sk='STATE')=>(await db.send(new GetCommand({TableName:env('SOCIAL_TABLE_NAME'),Key:{pk,sk},ConsistentRead:true}))).Item;
  if(['COMMUNITY_CHESTS','COMMUNITY_OPEN_CHEST','COMMUNITY_CHEST_STATUS','COMMUNITY_CHEST_CLAIM'].includes(a.action)){
@@ -31,13 +36,11 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   if(a.action==='COMMUNITY_CHEST_STATUS' || a.action==='COMMUNITY_CHEST_CLAIM'){
    if(typeof a.tournamentId!=='string' || !/^[\da-f-]{36}$/i.test(a.tournamentId))throw new Error('Torneo inválido.');
    const tournament=await get('TOURNAMENT_TABLE_NAME',a.tournamentId);assertActiveTournament(tournament);
-   if(!tournament || tournament.status!=='COMPLETED' || !tournament.winnerProfileId || tournament.resultKind==='SANCTION' || tournament.creationPaymentStatus==='REVERSED')throw new Error('Este torneo no tiene un cofre disponible para reclamar.');
-   const participantIndex=tournament.participantIds?.indexOf(a.targetProfileId) ?? -1;
-   if(participantIndex<0 || (tournament.rosterStatuses && tournament.rosterStatuses[participantIndex]!=='ACCEPTED'))throw new Error('Sólo los participantes confirmados pueden reclamar este cofre.');
-   const closesAt=roomDeadline(tournament);
-   if(!closesAt)throw new Error('No se pudo determinar el plazo para reclamar.');
+   const closesAt=chestClaimDeadline(tournament);
+   if(closesAt===null)throw new Error('Este torneo no tiene un cofre disponible para reclamar.');
+   if(!canClaimTournamentChest(tournament,a.targetProfileId))throw new Error('Sólo los participantes confirmados pueden reclamar este cofre.');
    const Key={pk,sk:'CHEST#'+tournament.id},existing=(await db.send(new GetCommand({TableName:table,Key,ConsistentRead:true}))).Item;
-   if(a.action==='COMMUNITY_CHEST_STATUS')return {claimed:existing?.isTest===false || (isCreator && existing?.type==='CHEST'),claimedAt:existing?.claimedAt || existing?.awardedAt || null,roomClosesAt:closesAt,roomClosed:Date.now()>=closesAt};
+   if(a.action==='COMMUNITY_CHEST_STATUS')return {claimed:existing?.isTest===false,claimedAt:existing?.isTest===false?existing.claimedAt || existing.awardedAt || null:null,chestClaimUntil:closesAt,expired:Date.now()>=closesAt};
    if(Date.now()>=closesAt)throw new Error('Se cerró el plazo para reclamar el cofre de este torneo.');
    if(existing?.isTest===false)return {claimed:true,alreadyClaimed:true,chestId:tournament.id};
    const now=new Date().toISOString();
@@ -123,7 +126,7 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   if(!p || await get('CLAIM_TABLE_NAME','deleted-account:'+owner(p)))throw new Error('Perfil no disponible.');
   // El historial y los logros de perfiles privados nunca salen hacia un no amigo.
   if(!await visible(p))return {hidden:true};
-  return leagueProgress(db,p.id,owner(p));
+  return leagueProgress(db,p.id,owner(p),owner(p)===sub);
  }
  if(a.action==='COMMUNITY_LEAGUE_PRIZES')return {prizes:await loadLeaguePrizes(db,env('SOCIAL_TABLE_NAME'),s3,env('PROFILE_BUCKET_NAME'))};
  if(a.action==='COMMUNITY_LEADERBOARD'){
@@ -134,7 +137,7 @@ export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
   do{const page=await db.send(new ScanCommand({TableName:env('PROFILE_TABLE_NAME'),ProjectionExpression:'id,#owner,nickname,visibility,avatarPath',ExpressionAttributeNames:{'#owner':'owner'},ExclusiveStartKey:profileKey}));profiles.push(...(page.Items || []));profileKey=page.LastEvaluatedKey;}while(profileKey);
   const publicProfiles=profiles.filter(p=>p.visibility==='PUBLIC' && owner(p) && typeof p.nickname==='string');
   let tournamentKey,tournaments:any[]=[];
-  do{const page=await db.send(new ScanCommand({TableName:env('TOURNAMENT_TABLE_NAME'),ProjectionExpression:'id,#status,participantIds,judgeIds,rosterStatuses,winnerProfileId,createdAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,deletedAt',ExpressionAttributeNames:{'#status':'status'},ExclusiveStartKey:tournamentKey}));tournaments.push(...(page.Items || []));tournamentKey=page.LastEvaluatedKey;}while(tournamentKey);
+  do{const page=await db.send(new ScanCommand({TableName:env('TOURNAMENT_TABLE_NAME'),ProjectionExpression:'id,#status,participantIds,teams,judgeIds,rosterStatuses,winnerProfileId,createdAt,decidedAt,creationPaymentStatus,resultKind,entryFeeCents,entryPaymentStatuses,deletedAt',ExpressionAttributeNames:{'#status':'status'},ExclusiveStartKey:tournamentKey}));tournaments.push(...(page.Items || []));tournamentKey=page.LastEvaluatedKey;}while(tournamentKey);
   tournaments=tournaments.filter(t=>!t.deletedAt);
   const rows=publicProfiles.map(p=>{
    const score=scoreLeagueEvents(p.id,tournaments),rank=score.rank;

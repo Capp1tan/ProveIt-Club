@@ -1,4 +1,4 @@
-import {tournamentIsLive, roomIsClosed} from './tournament-room';
+import {tournamentConfirmationExpired, tournamentIsLive, roomIsClosed} from './tournament-room';
 import {competitionStart} from './competition';
 
 export function visibleHomeTournaments(rows:any[]) {
@@ -11,6 +11,7 @@ export function latestChampion(rows:any[]) {
 export function homeActivity(rows:any[],now=Date.now()) {
   return visibleHomeTournaments(rows).sort((a,b)=>Number(b.featured===true)-Number(a.featured===true) ||
     (Date.parse(b.featuredAt || b.createdAt) || 0)-(Date.parse(a.featuredAt || a.createdAt) || 0)).map(t=>{
+    if(tournamentConfirmationExpired(t,now))return null;
     const href='/torneo.html?id='+encodeURIComponent(t.id);
     if(t.featured===true)return {id:t.id,tone:'featured',text:`Torneo destacado: ${t.name}`,href};
     if(t.status==='COMPLETED' && t.winnerProfileId && t.winnerName)return {id:t.id,tone:'gold',text:`${t.winnerName} ganó ${t.name}`,href:roomIsClosed(t,now)?'/torneos.html':href};
