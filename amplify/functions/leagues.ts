@@ -1,6 +1,7 @@
 import {S3Client,GetObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {roomDeadline,roomIsClosed,historyResult,allEntriesPaid,canClaimTournamentChest,chestClaimDeadline} from '../../shared/tournament-room';
+import {isBotTestTournament} from '../../shared/tournament-test-bots';
 import {ranks} from '../../shared/league-ranks';
 import {DynamoDBDocumentClient,QueryCommand,ScanCommand} from '@aws-sdk/lib-dynamodb';
 
@@ -24,7 +25,7 @@ export function scoreLeagueEvents(profileId:string,events:any[]){
   return ['AWAITING_RESPONSES','CHECK_IN','DRAW_APPROVAL','READY','COMPLETED'].includes(t.status) && t.creationPaymentStatus!=='REVERSED' &&
    (t.rosterStatuses?.[index]==='ACCEPTED');
  });
- const candidates=accepted.filter(t=>allEntriesPaid(t) && t.status==='COMPLETED' && t.winnerProfileId &&
+ const candidates=accepted.filter(t=>!isBotTestTournament(t) && allEntriesPaid(t) && t.status==='COMPLETED' && t.winnerProfileId &&
   t.participantIds?.includes(profileId) && new Set(t.participantIds).size>=2 &&
   t.participantIds.every((_:string,i:number)=>t.rosterStatuses?.[i]==='ACCEPTED') &&
   t.createdAt>=LEAGUE_START && t.decidedAt>=LEAGUE_START && t.resultKind!=='SANCTION')

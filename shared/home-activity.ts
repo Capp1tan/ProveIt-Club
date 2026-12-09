@@ -1,8 +1,9 @@
 import {tournamentConfirmationExpired, tournamentIsLive, roomIsClosed} from './tournament-room';
+import {isBotTestTournament} from './tournament-test-bots';
 import {competitionStart} from './competition';
 
 export function visibleHomeTournaments(rows:any[]) {
-  return rows.filter(t=>t && t.id && !t.deletedAt && !['DELETED','CANCELLED','CANCELED'].includes(t.status) && t.visibility!=='PRIVATE' && t.isPrivate!==true);
+  return rows.filter(t=>t && t.id && !isBotTestTournament(t) && !t.deletedAt && !['DELETED','CANCELLED','CANCELED'].includes(t.status) && t.visibility!=='PRIVATE' && t.isPrivate!==true);
 }
 export function latestChampion(rows:any[]) {
   return visibleHomeTournaments(rows).filter(t=>t.status==='COMPLETED' && t.winnerProfileId && t.winnerName)

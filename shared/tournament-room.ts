@@ -1,4 +1,5 @@
 import {competitionStart,usesCompetition,attendanceReady,pendingDrawApprovals} from './competition';
+import {isBotTestTournament} from './tournament-test-bots';
 /** Sala efímera, historial permanente. La hora de cierre se deriva del resultado
  * guardado por AWS: recargar o cambiar de dispositivo nunca reinicia los 5 min. */
 export const ROOM_GRACE_MS=5*60*1000;
@@ -9,7 +10,7 @@ export function roomDeadline(t:any):number|null{
 export function roomIsClosed(t:any,now=Date.now()):boolean{const deadline=roomDeadline(t);return deadline!==null && now>=deadline;}
 export const CHEST_CLAIM_WINDOW_MS=24*60*60*1000;
 export function chestClaimDeadline(t:any):number|null{
- if(t?.status!=='COMPLETED' || !t.winnerProfileId || t.resultKind==='SANCTION' || t.creationPaymentStatus==='REVERSED' || t.deletedAt)return null;
+ if(isBotTestTournament(t) || t?.status!=='COMPLETED' || !t.winnerProfileId || t.resultKind==='SANCTION' || t.creationPaymentStatus==='REVERSED' || t.deletedAt)return null;
  const decided=Date.parse(t.decidedAt);
  return Number.isFinite(decided)?decided+CHEST_CLAIM_WINDOW_MS:null;
 }

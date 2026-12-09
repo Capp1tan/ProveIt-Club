@@ -104,6 +104,68 @@ const expect=(value,expected)=>{assert.deepEqual(value,expected);checks++;};
   expect([...chests.values()][0].status,'AVAILABLE');
  }finally{Date.now=realNow;}
  const tid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',args={tournamentId:tid,name:'Torneo de prueba local',activity:'Duelo',description:'Reglas de prueba suficientes',format:'DUEL',participantIds:ids,judgeIds:[],arbitrationMode:'ORGANIZER',startsAt:new Date(Date.now()+3600000).toISOString(),timeZone:'America/Argentina/Buenos_Aires'};
+ {
+ const {tournamentTestBots}=require('../shared/tournament-test-bots.ts');
+ const {changeCompetition}=require('../amplify/functions/respond-invitation/competition.ts');
+ const {scoreLeagueEvents}=require('../amplify/functions/leagues.ts');
+ const {chestClaimDeadline}=require('../shared/tournament-room.ts');
+ const {homeActivity,latestChampion}=require('../shared/home-activity.ts');
+ const bots=tournamentTestBots.slice(0,4).map(bot=>bot.id);
+ const botArgs={...args,tournamentId:crypto.randomUUID(),participantIds:bots,format:'SINGLE_ELIMINATION',manualOrder:bots};
+ const createBotTest=(sub,arguments_={})=>create({identity:{sub},arguments:{...botArgs,...arguments_}});
+ await assert.rejects(()=>createBotTest(subs[0]),/administrador/);checks++;
+ expect(read('TOURNAMENT_TABLE_NAME',botArgs.tournamentId),undefined);
+ put('CLAIM_TABLE_NAME',{id:'creator',accountSub:'organizer'});
+ const directoryDb={send:async command=>{
+  if(command.constructor.name==='GetCommand')return {Item:command.input.Key.id==='creator'?read('CLAIM_TABLE_NAME','creator'):undefined};
+  if(command.constructor.name==='ScanCommand')return {Items:[]};
+  throw Error('Operación de directorio inesperada');
+ }};
+ expect((await leaderboard(directoryDb,'organizer',{action:'COMMUNITY_DIRECTORY',status:'INCLUDE_TEST_BOTS'})).profiles.length,64);
+ expect((await leaderboard(directoryDb,subs[0],{action:'COMMUNITY_DIRECTORY',status:'INCLUDE_TEST_BOTS'})).profiles,[]);
+ expect((await leaderboard(directoryDb,'organizer',{action:'COMMUNITY_DIRECTORY'})).profiles,[]);
+ await assert.rejects(()=>createBotTest('organizer',{judgeIds:[bots[0]],arbitrationMode:'JUDGES'}),/sólo|solo pueden participar/);checks++;
+ const botReceipt=await createBotTest('organizer',{payerMode:'ORGANIZER'});
+ const botRoom=read('TOURNAMENT_TABLE_NAME',botArgs.tournamentId);
+ expect([botReceipt.status,botReceipt.amountCents,botRoom.entryFeeCents,botRoom.status],['EXEMPT',0,0,'CHECK_IN']);
+ expect(botRoom.participantNames,['bot 1','bot 2','bot 3','bot 4']);
+ expect(botRoom.rosterStatuses,Array(4).fill('ACCEPTED'));
+ expect(botRoom.entryPaymentStatuses,Array(4).fill('EXEMPT'));
+ expect(read('INVITATION_TABLE_NAME',botRoom.id+':0'),undefined);
+ const at=Date.parse(botRoom.startsAt);
+ const draw=changeCompetition(botRoom,'organizer',[],{action:'DRAW_SCHEDULE'},at);
+ expect(JSON.parse(draw.draw).order.map(player=>player.id),bots);
+ const swapped=changeCompetition(draw,'organizer',[],{action:'SWAP',fromProfileId:bots[0],toProfileId:bots[3],drawRevision:1,reason:'Prueba de intercambio'},at+1000);
+ expect(swapped.status,'READY');
+ expect(JSON.parse(swapped.draw).order.map(player=>player.id),[bots[3],bots[1],bots[2],bots[0]]);
+ const savedClock=Date.now;
+ try{
+  put('TOURNAMENT_TABLE_NAME',swapped);
+  Date.now=()=>at+125000;
+  const result=async (sub,winnerProfileId,matchId)=>respond({identity:{sub},arguments:{tournamentId:swapped.id,winnerProfileId,matchId}});
+  await assert.rejects(()=>result(subs[0],bots[3],'w1-1'),/organizador|juez/i);checks++;
+  await result('organizer',bots[3],'w1-1');
+  await result('organizer',bots[2],'w1-2');
+  const ended=await result('organizer',bots[3],'w2-1');
+  expect(ended.winnerName,'bot 4');
+  expect(ended.status,'COMPLETED');
+  expect(homeActivity([ended]),[]);
+  expect(latestChampion([ended]),null);
+ }finally{Date.now=savedClock;}
+ const mixedId=crypto.randomUUID();
+ await createBotTest('organizer',{tournamentId:mixedId,participantIds:[bots[0],ids[0]],format:'DUEL',manualOrder:undefined});
+ const mixed=read('TOURNAMENT_TABLE_NAME',mixedId);
+ expect(mixed.rosterStatuses,['ACCEPTED','PENDING']);
+ expect(read('INVITATION_TABLE_NAME',mixedId+':1').entryFeeCents,0);
+ await respond({identity:{sub:subs[0]},arguments:{invitationId:mixedId+':1',accept:true,acceptTerms:true,termsVersion:1,acceptOrganizerDecision:true}});
+ const acceptedMixed=read('TOURNAMENT_TABLE_NAME',mixedId);
+ expect(acceptedMixed.status,'CHECK_IN');
+ const finishedMixed={...acceptedMixed,status:'COMPLETED',winnerProfileId:ids[0],decidedAt:new Date().toISOString()};
+ expect(chestClaimDeadline(finishedMixed),null);
+ expect(scoreLeagueEvents(ids[0],[finishedMixed]).pp,0);
+ expect(calls.length,0);
+ table('CLAIM_TABLE_NAME').delete(key({id:'creator'}));
+ }
  const receipt=await create({identity:{sub:'organizer'},arguments:args});expect(receipt.status,'EXEMPT');expect(receipt.amountCents,0);expect(calls.length,0);expect(read('TOURNAMENT_TABLE_NAME',tid).entryFeeCents,50000);
  const retry=await create({identity:{sub:'organizer'},arguments:args});expect(retry.id,receipt.id);expect(calls.length,0);
  await assert.rejects(()=>respond({identity:{sub:subs[0]},arguments:{invitationId:tid+':0',accept:true,acceptTerms:true,termsVersion:1,acceptOrganizerDecision:true}}),/ENTRY_PAYMENT_REQUIRED/);checks++;expect(read('TOURNAMENT_TABLE_NAME',tid).rosterStatuses,['PENDING','PENDING']);

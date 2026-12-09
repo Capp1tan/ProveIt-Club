@@ -3,12 +3,14 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 
-import { read,fee,creationExemption,assertBillingAccess,ensureCheckout,publicCheckout } from '../billing/common';
+import { read,fee,creationExemption,assertBillingAccess,isCreator,ensureCheckout,publicCheckout } from '../billing/common';
 import { assertVerifiedPhone, assertActiveAccount } from '../lifecycle';
 import { validateCover } from '../tournament-cover';
 import { participantShareCents, tournamentCreationCostCents } from '../../../shared/tournament-pricing';
 
-const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+import { initialRosterStatus, initialTournamentStatus, isTournamentTestBot, tournamentTestBot } from '../../../shared/tournament-test-bots';
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const formats = new Set(['DUEL', 'ROUND_ROBIN', 'SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION', 'SWISS', 'FREE_FOR_ALL']);
 type Arguments = {
   tournamentId: string; name: string; activity: string; format: string;
@@ -64,6 +66,9 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
     return value;
   };
   const participantIds = ids(args.participantIds, 2, 64, 'Participantes');
+  const botTest = participantIds.some(isTournamentTestBot);
+  if (botTest && !await isCreator(sub)) throw new Error('Solo el administrador puede invitar bots de prueba.');
+  const freeEntries = botTest || pricing.freeEntries;
   let teams: {id:string;name:string;memberIds:string[]}[]=[];
   if(args.teams){
     let parsed:any;try{parsed=JSON.parse(args.teams);}catch{throw new Error('La distribución de equipos no es válida.');}
@@ -102,6 +107,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   if (args.format === 'DUEL' && competitionCount !== 2) throw new Error(teams.length?'El enfrentamiento por equipos requiere exactamente dos equipos.':'El Duelo 1v1 requiere exactamente dos participantes.');
   if (args.format === 'DOUBLE_ELIMINATION' && competitionCount < 3) throw new Error('La doble eliminación necesita al menos 3 competidores.');
   const judgeIds = ids(args.judgeIds, noJudge ? 0 : 1, 16, 'Jueces');
+  if (judgeIds.some(isTournamentTestBot)) throw new Error('Los bots solo pueden participar como jugadores.');
   if (noJudge && judgeIds.length) throw new Error('Un torneo sin juez no puede tener jueces seleccionados.');
   if(args.treasurerId)throw new Error('El juez también coordina el dinero. Actualizá el formulario para crear el torneo.');
   const treasurerId = null;
@@ -111,6 +117,8 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const tournamentTable = process.env.TOURNAMENT_TABLE_NAME!;
   // Lecturas consistentes por ID: no se aceptan nombres escritos a mano.
   const profiles = await Promise.all(allIds.map(async id => {
+    const bot = tournamentTestBot(id);
+    if (bot) return { ...bot, owner: bot.id };
     const result = await db.send(new GetCommand({ TableName: profileTable, Key: { id }, ConsistentRead: true }));
     const profile = result.Item;
     if (!profile?.nickname || typeof profile.owner !== 'string') throw new Error('Una cuenta seleccionada ya no tiene un perfil válido. Actualizá la lista.');
@@ -121,12 +129,13 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
 
   const hasDual=judgeIds.some(id=>participantIds.includes(id));
   const declaration=[hasDual?'Un juez también participa en el torneo.':'',conflicts].filter(Boolean).join(' ');
-  for (const accountSub of new Set(owners)) await assertVerifiedPhone(accountSub);
+  for (const accountSub of new Set(owners.filter(owner => !isTournamentTestBot(owner)))) await assertVerifiedPhone(accountSub);
   const names = new Map(profiles.map(profile => [profile.id, profile.nickname]));
   const coverPath=await validateCover(args.coverPath,sub,args.tournamentId);
   const now = new Date().toISOString();
+  const rosterStatuses = allIds.map(initialRosterStatus);
   const item = {
-    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null,...(manualOrder?{manualOrder}:{})}),entryFeeCents:pricing.freeEntries?0:payerMode==='PARTICIPANTS'?participantShareCents(participantIds.length,pricing.standardAmountCents):0,entryPaymentStatuses:participantIds.map(()=> 'PENDING'),creationCostCents:tournamentCreationCostCents(participantIds.length),payerMode, termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
+    id: args.tournamentId,competitionVersion:4,competitionState:JSON.stringify({attendance:{},revision:0,changes:[],affected:[],approvals:[],startAt:null,...(manualOrder?{manualOrder}:{})}),entryFeeCents:freeEntries?0:payerMode==='PARTICIPANTS'?participantShareCents(participantIds.length,pricing.standardAmountCents):0,entryPaymentStatuses:participantIds.map(id=>isTournamentTestBot(id)?'EXEMPT':'PENDING'),creationCostCents:tournamentCreationCostCents(participantIds.length),payerMode, termsVersion:1,conflicts:declaration,clubRewards:false,name, activity, description, format: args.format,teams:teams.length?JSON.stringify(teams):undefined,
     overview,coverPath,prizeImagePath,participantLimit,prizeExpected:args.prizeExpected ?? false,
     prizeType,prizeTitle,prizeDescription,prizeHolder,prizeFunder,prizeFundingStatus:prizeTitle?'CONFIRMED':'PENDING',prizeRevision:0,
     participantIds, participantNames: participantIds.map(id => names.get(id)),
@@ -134,8 +143,8 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
     treasurerId, treasurerName: treasurerId ? names.get(treasurerId) : null,
     arbitrationMode: args.arbitrationMode, startsAt: args.startsAt, timeZone: args.timeZone,
     consentVersion: noJudge ? 'NO_JUDGE_V1' : null, organizerConsentAt: noJudge ? now : null,
-    createdBySub: sub, status: 'AWAITING_RESPONSES', membershipRevision: 0,
-    rosterStatuses: owners.map(() => 'PENDING'), createdAt: now, updatedAt: now,
+    createdBySub: sub, status: initialTournamentStatus(rosterStatuses), membershipRevision: 0,
+    rosterStatuses, createdAt: now, updatedAt: now,
     __typename: 'Tournament',
   };
     const invites = profiles.map((profile, index) => ({
@@ -148,9 +157,9 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
       rulesSnapshot: description+(teams.length?'\nEquipo asignado: '+teams.find(team=>team.memberIds.includes(profile.id))?.name:'' )+(args.prizeExpected?'\nPremio: '+(prizeTitle || 'Por definir')+(prizeDescription?' · '+prizeDescription:'')+' · Tipo: '+prizeType+' · Entrega: '+(prizeHolder || 'Sin declarar')+' · Financia: '+(prizeFunder || 'Sin declarar'):''), consentVersion: noJudge ? 'NO_JUDGE_V1' : null,
       consentAcceptedAt:null,
       invitedBySub: sub, createdAt: now, updatedAt: now, __typename: 'TournamentInvitation',
-    }));
+    })).filter(invite => !isTournamentTestBot(invite.profileId));
   const baseCreationCost=tournamentCreationCostCents(participantIds.length);
-  const exemptionSource=pricing.freeEntries?'FREE_CREATION':payerMode==='PARTICIPANTS'?'PARTICIPANTS_COVER_CREATION':(await creationExemption(sub)).source;
+  const exemptionSource=botTest?'BOT_TEST':freeEntries?'FREE_CREATION':payerMode==='PARTICIPANTS'?'PARTICIPANTS_COVER_CREATION':(await creationExemption(sub)).source;
   const organizerPays=!exemptionSource;
   // El payload permite al webhook publicar el torneo sólo después de confirmar el pago.
   const receipt={id:args.tournamentId,kind:'CREATION',createdBySub:sub,tournamentName:name,status:organizerPays?'PENDING':'EXEMPT',amountCents:organizerPays?baseCreationCost:0,participantAmountCents:item.entryFeeCents,currency:'ARS',paymentMode:pricing.mode,paymentProvider:pricing.paymentProvider,payerMode,...(organizerPays && pricing.paymentProvider==='MERCADOPAGO_QR'?{qrExternalReference:args.tournamentId}:{}),

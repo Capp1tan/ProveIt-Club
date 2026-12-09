@@ -11,7 +11,7 @@ function resultData(result) {
   return result.data;
 }
 // Paginamos para no ocultar cuentas o torneos después de la primera página.
-export async function registeredProfiles(){return clubDirectory();}
+export async function registeredProfiles(options){return clubDirectory(options);}
 export async function createClubTournament(values) {
   const client = await tournamentClient();
   const result = resultData(await client.mutations.createClubTournament(values));

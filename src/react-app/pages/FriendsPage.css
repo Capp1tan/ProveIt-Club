@@ -49,3 +49,6 @@
 @keyframes react-friend-backdrop { from { opacity: 0; } to { opacity: 1; } }
 @media(prefers-reduced-motion:reduce) { .react-friend-row,.react-friends-backdrop,.react-friends-picker { animation: none; } .react-friends-tabs button { transition: none; } }
 @media(max-width:650px) { .react-friends-page { width: calc(100% - 24px); margin: 28px auto 52px; } .react-friends-heading { align-items: flex-start; flex-direction: column; } .react-friends-heading>.react-primary { width: 100%; justify-content: center; } .react-friends-panel { padding: 14px 11px; } .react-friends-tabs { gap: 5px; } .react-friends-tabs button { flex: 1; justify-content: center; padding: 9px 6px; font-size: 11px; } .react-friend-row { align-items: flex-start; flex-wrap: wrap; } .react-friend-copy { align-self: center; } .react-friend-actions { flex-basis: 100%; justify-content: stretch; margin-left: 60px; } .react-friend-actions button,.react-friend-actions a { flex: 1; } .react-friends-picker { padding: 18px 13px; } }
+
+.react-friends-test-bots summary { cursor: pointer; font-weight: 650; }
+.react-friends-test-bots .react-friends-list { max-height: 20rem; overflow-y: auto; }

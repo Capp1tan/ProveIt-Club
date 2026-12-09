@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { avatarUrl } from '../../auth-client.js';
 import { registeredProfiles } from '../../tournaments-api.js';
+import {isTournamentTestBot} from '../../../shared/tournament-test-bots';
 import { socialAction } from '../../social-api.js';
 import { loadBadges, badgeElements } from '../../badges.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
@@ -45,7 +46,7 @@ export default function FriendsPage() {
     if (!quiet) setLoading(true);
     setError('');
     try {
-      const [next, people] = await Promise.all([socialAction('STATE'), registeredProfiles()]);
+      const [next, people] = await Promise.all([socialAction('STATE'), registeredProfiles({ includeTestBots: true })]);
       setState(next); setProfiles(people); setError('');
     } catch (cause) { setError(cause?.message || 'No pudimos cargar tus amistades.'); }
     finally { setLoading(false); }
@@ -75,7 +76,7 @@ export default function FriendsPage() {
   const taken = useMemo(() => new Set([...(state?.friends || []), ...(state?.incoming || []), ...(state?.outgoing || [])].map((item) => item.profileId)), [state]);
   const available = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('es');
-    return profiles.filter((person) => person.accountComplete !== false && person.id !== ownProfile?.id && person.owner?.split('::')[0] !== user?.userId && !person.owner?.startsWith(`${user?.userId}::`) && !taken.has(person.id) && q && person.nickname.toLocaleLowerCase('es').includes(q)).slice(0, 20);
+    return profiles.filter((person) => !isTournamentTestBot(person.id) && person.accountComplete !== false && person.id !== ownProfile?.id && person.owner?.split('::')[0] !== user?.userId && !person.owner?.startsWith(`${user?.userId}::`) && !taken.has(person.id) && q && person.nickname.toLocaleLowerCase('es').includes(q)).slice(0, 20);
   }, [profiles, query, taken, ownProfile?.id, user?.userId]);
   function chooseTab(id) {
     setTab(id);
@@ -106,6 +107,7 @@ export default function FriendsPage() {
   }
 
   const current = state?.[tab] || [];
+  const bots = profiles.filter((person) => isTournamentTestBot(person.id));
 
   if (authStatus !== 'signed-in' && !loading) return <main className="react-friends-page"><section className="react-friends-panel"><p className="react-eyebrow">PROVEIT CLUB</p><h1>Amigos</h1><p>Ingresá para ver solicitudes, amistades y chats.</p><Link className="react-primary" to="/ingresar">Ingresar ↗</Link></section></main>;
 
@@ -125,5 +127,13 @@ export default function FriendsPage() {
       })}</ul> : <div className="react-friends-empty"><span aria-hidden="true">◇</span><h2>{tab === 'friends' ? 'Tu grupo está vacío' : tab === 'incoming' ? 'Nada para responder' : 'No mandaste solicitudes'}</h2><p>{tab === 'friends' ? 'Sumá a quienes siempre dicen “yo te gano”.' : tab === 'incoming' ? 'Cuando alguien te mande una solicitud, aparece acá.' : 'Buscá a tu gente y mandales una.'}</p>{tab !== 'incoming' && <button type="button" className="react-secondary" onClick={() => setPickerOpen(true)}>Buscar personas ↗</button>}{tab === 'friends' && <button type="button" className="react-secondary" onClick={() => void share()}>Compartir enlace</button>}</div>}
     </section>
     {pickerOpen && <div className="react-friends-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPickerOpen(false); }}><section className="react-friends-picker" role="dialog" aria-modal="true" aria-labelledby="react-friends-picker-title"><header><div><p className="react-eyebrow">ENCONTRÁ A TU GENTE</p><h2 id="react-friends-picker-title">Agregar amigos</h2></div><button type="button" onClick={() => setPickerOpen(false)} aria-label="Cerrar">×</button></header><label className="react-friends-search">Buscar por nickname<input type="search" autoFocus maxLength={24} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Escribí un nick" /></label><div className="react-friends-picker-list">{available.map((person) => <article key={person.id}><FriendAvatar profile={person} /><Link to={`/perfil/${encodeURIComponent(person.id)}`} onClick={() => setPickerOpen(false)}>{person.nickname}</Link><Badges profile={person} refreshKey={badgesVersion} /><button type="button" onClick={() => void act('REQUEST', person.id)} disabled={Boolean(busyId)}>{busyId === person.id ? 'Enviando…' : 'Agregar'}</button></article>)}</div><p className="react-friends-picker-note">{!query ? 'Escribí un nick para encontrar personas.' : available.length ? `${available.length} resultados` : 'No encontramos personas disponibles con ese nick.'}</p></section></div>}
+    {tab === 'friends' && bots.length > 0 && <details open className="react-friends-panel react-friends-test-bots">
+      <summary>Bots de prueba · {bots.length}</summary>
+      <ul className="react-friends-list">{bots.map((bot) => <li key={bot.id} className="react-friend-row">
+        <FriendAvatar profile={bot} />
+        <div className="react-friend-copy"><strong>{bot.nickname}</strong><small>Disponible para torneos de prueba</small></div>
+        <div className="react-friend-actions"><Link to={'/crear-torneo?bot=' + encodeURIComponent(bot.id)}>Desafiar</Link></div>
+      </li>)}</ul>
+    </details>}
   </main>;
 }

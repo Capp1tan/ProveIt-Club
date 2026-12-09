@@ -1,3 +1,4 @@
+import {isTournamentTestBot} from '../shared/tournament-test-bots.ts';
 import {prizePhoto} from './tournament-prize.js';
 import {usesCompetition,competitionStart} from '../shared/competition.ts';
 import {roomDeadline,tournamentIsLive,allEntriesPaid} from '../shared/tournament-room.ts';
@@ -88,7 +89,7 @@ export function createRealLobby({ profilePreview, getUser, getConnection, getNow
     for(const p of people){
       const row=el('li','','rl-person');row.dataset.state=p.status;
       if(context===t.id && previousStatuses.has(p.id) && previousStatuses.get(p.id)!==p.status)row.classList.add('rl-state-changed');
-      row.append(profilePreview.button(p.id,p.name));
+      row.append(isTournamentTestBot(p.id) ? el('span',p.name,'participant-trigger') : profilePreview.button(p.id,p.name));
       const state=el('span',p.status==='ACCEPTED'?'✓ Confirmado':p.status==='REJECTED'?'No asiste':p.paymentReversed?'Pago en revisión':'Invitación pendiente','rl-state');state.dataset.state=p.status;row.append(state);list.append(row);
     }if(!list.childElementCount)list.append(el('li','Todavía no hay participantes.','field-help'));
     const user=getUser();

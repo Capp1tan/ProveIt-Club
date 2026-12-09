@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { configureAmplify, getCurrentUser } from '../../auth-client.js';
 import { communityAction } from '../../community-api.js';
+import {isBotTestTournament,isTournamentTestBot} from '../../../shared/tournament-test-bots';
 import { getClubTournament, registeredProfiles, pendingRoomInvitations, watchTournamentLobby, ensureClubTournamentDraw, recordClubDuelResult } from '../../tournaments-api.js';
 import { loadBadges, badgeElements, initializeAccess } from '../../badges.js';
 import { createRealLobby } from '../../tournament-real-lobby.js';
@@ -26,8 +27,13 @@ const node = (tag, text = '', cls = '') => { const el = document.createElement(t
 const owner = (profile) => profile?.owner?.split('::')[0] || '';
 
 function playerLink(id, name, profiles) {
-  const profile = profiles.get(id); const link = node('a', '', 'participant-trigger');
-  link.href = `/perfil/${encodeURIComponent(id)}`; link.setAttribute('aria-label', `Ver perfil de ${name}`);
+  const profile = profiles.get(id);
+  const bot = isTournamentTestBot(id);
+  const link = node(bot ? 'span' : 'a', '', 'participant-trigger');
+  if (!bot) {
+    link.href = `/perfil/${encodeURIComponent(id)}`;
+    link.setAttribute('aria-label', `Ver perfil de ${name}`);
+  }
   const avatar = bracketAvatar({ id, name, avatarPath: profile?.avatarPath });
   const identity = node('span', '', 'bracket-player-copy');
   const nameLine = node('span', '', 'participant-name-line'); nameLine.append(node('span', name, 'participant-name'));
@@ -251,6 +257,7 @@ export default function TournamentPage() {
       const bracketFocus = ready && (savedDraw || usesCompetition(t));
       const hero = node('header', '', 'tournament-cover react-tournament-cover'), copy = node('div', '', 'tournament-cover-content');
       copy.append(node('p', pendingResultRepair ? 'RESULTADO INCOMPLETO · CONTINUÁ LA LLAVE' : t.winnerProfileId ? 'TORNEO FINALIZADO' : savedDraw ? (hasManualDraw(t) ? 'TODOS CONFIRMADOS · CRUCES ELEGIDOS' : 'TODOS CONFIRMADOS · SORTEO GUARDADO') : 'SALA DE ESPERA', 'eyebrow'), node('h1', t.name), node('p', t.activity));
+      if (isBotTestTournament(t)) copy.append(node('p', 'Torneo de prueba · Sin cargos ni premios del club', 'field-help'));
       if (t.overview) copy.append(node('p', t.overview, 'lobby-overview'));
       hero.append(copy);
       if (t.coverPath) void import('../../tournament-cover.js').then(({ tournamentCoverUrl }) => tournamentCoverUrl(t.id)).then((url) => { if (url && hero.isConnected) { const image = node('img'); image.alt = `Portada de ${t.name}`; image.src = url; hero.prepend(image); } }).catch(() => {});

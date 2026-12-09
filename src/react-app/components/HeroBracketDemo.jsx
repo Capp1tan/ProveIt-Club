@@ -14,30 +14,30 @@ const columns = [16, 224, 432];
 const roundTitles = ['Semifinales', 'Final', 'Campeón'];
 const cardWidth = 148;
 const rowHeight = 30;
-const rowCenter = (card, row) => card.y + (row === 0 ? -19 : 19);
+const midpoint = ([top, bottom]) => (top + bottom) / 2;
 const [semifinals, finalRound] = draw.rounds;
-const final = { ...finalRound.matches[0], column: 1, x: columns[1], y: 138 };
-const cards = [
-  ...semifinals.matches.map((match, index) => ({ ...match, column: 0, x: columns[0], y: 83 + index * 110 })),
-  final,
-];
-const champion = { x: columns[2], y: final.y, height: 42 };
+const firstRound = semifinals.matches.map((match, index) => ({
+  ...match, column: 0, x: columns[0], rows: [64 + index * 110, 102 + index * 110],
+}));
+const final = { ...finalRound.matches[0], column: 1, x: columns[1], rows: firstRound.map(({ rows }) => midpoint(rows)) };
+const cards = [...firstRound, final];
+const champion = { x: columns[2], y: midpoint(final.rows), height: 42 };
 
-function connector(source, targetX, targetY) {
+function connector(source, targetX) {
   const startX = source.x + cardWidth;
   const junction = (startX + targetX) / 2;
-  const topY = rowCenter(source, 0);
-  const bottomY = rowCenter(source, 1);
+  const [topY, bottomY] = source.rows;
+  const targetY = midpoint(source.rows);
   const route = (startY) => `M${startX} ${startY}H${junction}V${targetY}H${targetX}`;
   return {
     source,
-    pending: `M${startX} ${topY}H${junction}V${bottomY}H${startX}M${junction} ${source.y}V${targetY}H${targetX}`,
+    pending: `M${startX} ${topY}H${junction}V${bottomY}H${startX}M${junction} ${targetY}H${targetX}`,
     winners: [route(topY), route(bottomY)],
   };
 }
 const links = [
-  ...cards.slice(0, -1).map((card, row) => connector(card, final.x, rowCenter(final, row))),
-  connector(final, champion.x, champion.y),
+  ...firstRound.map((card) => connector(card, final.x)),
+  connector(final, champion.x),
 ];
 
 const travelDuration = 680;
@@ -83,10 +83,9 @@ export default function HeroBracketDemo({ active, play, onFinish }) {
         const match = frame.get(source.id);
         const traveling = beat.traveling === source.column;
         const arrived = source.column < beat.arrived;
-        if (source.column === 1 && !traveling && !arrived) return null;
         const winnerPath = winners[match.winner === match.left ? 0 : 1];
         return <g key={source.id}>
-          {source.column === 0 && !arrived && <path className="react-hero-bracket-line" d={traveling ? winnerPath : pending} />}
+          <path className="react-hero-bracket-line" d={pending} />
           {(traveling || arrived) && <path className={`react-hero-bracket-trace${traveling ? ' is-traveling' : ''}`} pathLength="1" d={winnerPath} />}
           {traveling && <path className="react-hero-bracket-spark" pathLength="1" d={winnerPath} />}
         </g>;
@@ -97,7 +96,7 @@ export default function HeroBracketDemo({ active, play, onFinish }) {
         return <g key={id} className="react-hero-bracket-match" style={{ '--bracket-intro-delay': `${column * 100}ms` }}>
           {[match.left, match.right].map((name, row) => {
             const player = column <= beat.arrived ? name : null;
-            const y = rowCenter(card, row);
+            const y = card.rows[row];
             const outcome = match.recorded ? (player === match.winner ? 'winner' : 'eliminated') : (player ? 'waiting' : 'pending');
             return <g key={row} className="react-hero-bracket-slot" data-outcome={outcome}>
               <rect x={x} y={y - rowHeight / 2} width={cardWidth} height={rowHeight} rx={7} />
@@ -108,10 +107,13 @@ export default function HeroBracketDemo({ active, play, onFinish }) {
         </g>;
       })}
       {roundTitles.map((title, index) => <text className={`react-hero-bracket-round${index === beat.arrived ? ' is-current' : ''}`} key={title} x={columns[index]} y={25}>{title}</text>)}
-      {championName && <g className="react-hero-bracket-champion">
+      {championName ? <g className="react-hero-bracket-champion">
         <rect x={champion.x} y={champion.y - champion.height / 2} width={cardWidth} height={champion.height} rx={9} />
         <path transform={`translate(${champion.x + 12} ${champion.y - 10})`} d="M5 1h12v6a6 6 0 0 1-12 0zm0 2H1v2a4 4 0 0 0 4 4m12-6h4v2a4 4 0 0 1-4 4m-6 4v6m-5 0h10" />
         <text x={champion.x + 43} y={champion.y}>{championName}</text>
+      </g> : <g className="react-hero-bracket-slot" data-outcome="pending">
+        <rect x={champion.x} y={champion.y - champion.height / 2} width={cardWidth} height={champion.height} rx={9} />
+        <text x={champion.x + 12} y={champion.y}>Por definir</text>
       </g>}
     </svg>
   </div>;
