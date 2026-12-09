@@ -1,4 +1,5 @@
 import {competitionStart,usesCompetition,attendanceReady,pendingDrawApprovals} from './competition';
+import {tournamentTeams} from './tournament-teams';
 import {isBotTestTournament} from './tournament-test-bots';
 /** Sala efímera, historial permanente. La hora de cierre se deriva del resultado
  * guardado por AWS: recargar o cambiar de dispositivo nunca reinicia los 5 min. */
@@ -35,13 +36,12 @@ export function historyResult(t:any,profileId:string){
  const participant=t.participantIds?.includes(profileId);
  if(t.status!=='COMPLETED')return {result:'Confirmado',placement:null,resultTone:'neutral'};
  if(!participant)return {result:'Juez',placement:null,resultTone:'neutral'};
- let teams:any[]=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
- const winnerTeam=teams.find(team=>team.id===t.winnerProfileId),runnerUpTeam=teams.find(team=>team.id===t.runnerUpProfileId);
- if(winnerTeam?.memberIds?.includes(profileId))return {result:'1.º puesto',placement:1,resultTone:'gold'};
- if(runnerUpTeam?.memberIds?.includes(profileId))return {result:'2.º puesto',placement:2,resultTone:'silver'};
- if(t.winnerProfileId===profileId)return {result:'1.º puesto',placement:1,resultTone:'gold'};
- if(t.runnerUpProfileId===profileId || (t.winnerProfileId && t.participantIds?.length===2))return {result:'2.º puesto',placement:2,resultTone:'silver'};
- if(t.thirdPlaceProfileId===profileId)return {result:'3.º puesto',placement:3,resultTone:'bronze'};
+ const teams=tournamentTeams(t.teams);
+ const team=teams.find(team=>team.memberIds.includes(profileId));
+ const id=team?.id ?? (teams.length ? null : profileId);
+ if(id && t.winnerProfileId===id)return {result:'1.º puesto',placement:1,resultTone:'gold'};
+ if((id && t.runnerUpProfileId===id) || (!teams.length && t.winnerProfileId && t.participantIds?.length===2))return {result:'2.º puesto',placement:2,resultTone:'silver'};
+ if(id && t.thirdPlaceProfileId===id)return {result:'3.º puesto',placement:3,resultTone:'bronze'};
  return {result:'Participó',placement:null,resultTone:'bronze'};
 }
 

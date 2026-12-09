@@ -61,6 +61,20 @@ ok(JSON.parse(createDraw({...t,format:'DUEL',teams:JSON.stringify(teams),competi
 fail(()=>createDraw({...manuallySeeded,competitionState:JSON.stringify({manualOrder:['a','a','b','c']})}),/no coincide/);
 // Todas las modalidades conservan orden y jugadores al reconstruir posiciones.
 for(const format of ['DUEL','ROUND_ROBIN','SINGLE_ELIMINATION','DOUBLE_ELIMINATION','SWISS','FREE_FOR_ALL']){const draw=JSON.parse(deterministic({...t,format},[{id:'d',name:'Dante'},{id:'c',name:'Cami'},{id:'b',name:'Bruno'},{id:'a',name:'Ana'}]));ok(draw.order.map(p=>p.id),['d','c','b','a']);ok(draw.rounds.length>0,true);}
+const {historyResult}=require('../shared/tournament-room.ts');
+const {scoreLeagueEvents}=require('../amplify/functions/leagues.ts');
+const initialTeams=[{id:'a',name:'Norte',memberIds:['a','b','c']},{id:'d',name:'Sur',memberIds:['d'],captainId:'d'}];
+const teamRoom={...t,format:'DUEL',draw:null,status:'CHECK_IN',competitionState:'{}',teams:JSON.stringify([...initialTeams.slice(0,1),{...initialTeams[1],memberIds:['d','e']}]),participantIds:['a','b','c','d','e'],participantNames:['a','b','c','d','e'],judgeIds:[],rosterStatuses:Array(5).fill('ACCEPTED'),entryFeeCents:0};
+fail(()=>changeCompetition(teamRoom,'other',[],{action:'DRAW_ROSTER'},now),/organizador/);
+const shuffled=changeCompetition(teamRoom,'org',[],{action:'DRAW_ROSTER'},now,undefined,()=>0);
+ok(shuffled.status,'DRAW_APPROVAL');ok(competitionStart(shuffled),NaN);
+const changed=JSON.parse(shuffled.teams);
+ok(changed.map(team=>team.memberIds.length),[3,2]);ok(changed[1].captainId,'d');
+const approved=competitionState(shuffled).affected.reduce((row,id)=>changeCompetition(row,'user-'+id,[id],{action:'ACCEPT_DRAW',drawRevision:1},now),shuffled);
+ok(approved.status,'READY');
+const loserEvent={...approved,createdAt:new Date(now).toISOString(),decidedAt:new Date(now).toISOString(),winnerProfileId:'a',runnerUpProfileId:'d',status:'COMPLETED'};
+ok(historyResult(loserEvent,'a').placement,2);
+ok(scoreLeagueEvents('a',[loserEvent]).pp,25);
 console.log(checks+' comprobaciones correctas: asistencia, reloj, permisos, sorteo persistente, cambios transparentes, nueva aceptación y bloqueo al comenzar.');
 
 

@@ -27,7 +27,10 @@ export function bracketTeamMembers(players) {
     const member = document.createElement('li');
     const nickname = document.createElement('span');
     nickname.textContent = player.name;
+    nickname.className = 'bracket-team-member-name';
+    nickname.title = player.name;
     member.append(bracketAvatar(player), nickname);
+    if (player.captain) member.append(Object.assign(document.createElement('small'), { textContent: 'Capitán', className: 'bracket-captain' }));
     roster.append(member);
   }
   return roster;

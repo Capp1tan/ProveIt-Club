@@ -12,6 +12,8 @@ import { initialRosterStatus, initialTournamentStatus, isTournamentTestBot, tour
 
 import {SWISS_MIN_COMPETITORS} from '../../../shared/tournament-swiss';
 
+import type {TournamentTeam} from '../../../shared/tournament-teams';
+
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const formats = new Set(['DUEL', 'ROUND_ROBIN', 'SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION', 'SWISS', 'FREE_FOR_ALL']);
 type Arguments = {
@@ -71,19 +73,22 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
   const botTest = participantIds.some(isTournamentTestBot);
   if (botTest && !await isCreator(sub)) throw new Error('Solo el administrador puede invitar bots de prueba.');
   const freeEntries = botTest || pricing.freeEntries;
-  let teams: {id:string;name:string;memberIds:string[]}[]=[];
+  let teams: TournamentTeam[]=[];
   if(args.teams){
     let parsed:any;try{parsed=JSON.parse(args.teams);}catch{throw new Error('La distribución de equipos no es válida.');}
-    if(!Array.isArray(parsed) || parsed.length<2 || parsed.length>32)throw new Error('El torneo necesita entre 2 y 32 equipos.');
-    teams=parsed.map((team:any,index:number)=>{
+    if(!Array.isArray(parsed) || parsed.length<2 || parsed.length>participantIds.length)throw new Error('Elegí al menos dos equipos, con un integrante como mínimo en cada uno.');
+    teams=await Promise.all(parsed.map(async (team:any)=>{
       const name=typeof team?.name==='string'?team.name.trim():'';
       const memberIds=team?.memberIds;
-      if(name.length<2 || name.length>40 || !Array.isArray(memberIds) || memberIds.length<2 || memberIds.length>32 || memberIds.some((id:any)=>typeof id!=='string'))throw new Error('Revisá los nombres y la cantidad de integrantes de cada equipo.');
-      return {id:memberIds[0],name,memberIds};
-    });
+      if(!name || name.length>40 || !Array.isArray(memberIds) || !memberIds.length || memberIds.some((id:any)=>typeof id!=='string' || !participantIds.includes(id)))throw new Error('Cada equipo necesita un nombre y al menos un integrante invitado.');
+      const captainId=team.captainId || undefined;
+      if(captainId && !memberIds.includes(captainId))throw new Error('El capitán debe pertenecer a su equipo.');
+      const emblem=text(team.emblem ?? '',0,16,'Emblema');
+      const imagePath=await validateCover(team.imagePath,sub,args.tournamentId);
+      return {id:memberIds[0],name,memberIds,...(captainId?{captainId}:{}),...(emblem?{emblem}:{}),...(imagePath?{imagePath}:{})};
+    }));
     const teamMembers=teams.flatMap(team=>team.memberIds);
     if(new Set(teamMembers).size!==teamMembers.length || teamMembers.length!==participantIds.length || participantIds.some(id=>!teamMembers.includes(id)))throw new Error('Cada participante debe pertenecer a un solo equipo.');
-    if(new Set(teams.map(team=>team.memberIds.length)).size!==1)throw new Error('Todos los equipos deben tener la misma cantidad de integrantes.');
   }
   const competitionCount=teams.length || participantIds.length;
   const competitorIds=teams.length?teams.map(team=>team.id):participantIds;
@@ -157,7 +162,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
       role: index < participantIds.length ? 'PARTICIPANT' : index < participantIds.length + judgeIds.length ? 'JUDGE' : 'TREASURER',
       status:'PENDING',entryFeeCents:index<participantIds.length?item.entryFeeCents:0,
       arbitrationMode: args.arbitrationMode, startsAt: args.startsAt, timeZone: args.timeZone,
-      rulesSnapshot: description+(teams.length?'\nEquipo asignado: '+teams.find(team=>team.memberIds.includes(profile.id))?.name:'' )+(args.prizeExpected?'\nPremio: '+(prizeTitle || 'Por definir')+(prizeDescription?' · '+prizeDescription:'')+' · Tipo: '+prizeType+' · Entrega: '+(prizeHolder || 'Sin declarar')+' · Financia: '+(prizeFunder || 'Sin declarar'):''), consentVersion: noJudge ? 'NO_JUDGE_V1' : null,
+      rulesSnapshot: description+(teams.length && index<participantIds.length?'\nEquipo asignado: '+teams.find(team=>team.memberIds.includes(profile.id))?.name+'\nEl organizador puede sortear los integrantes en la sala. Si cambia tu equipo, vas a confirmar la nueva asignación.':'' )+(args.prizeExpected?'\nPremio: '+(prizeTitle || 'Por definir')+(prizeDescription?' · '+prizeDescription:'')+' · Tipo: '+prizeType+' · Entrega: '+(prizeHolder || 'Sin declarar')+' · Financia: '+(prizeFunder || 'Sin declarar'):''), consentVersion: noJudge ? 'NO_JUDGE_V1' : null,
       consentAcceptedAt:null,
       invitedBySub: sub, createdAt: now, updatedAt: now, __typename: 'TournamentInvitation',
     })).filter(invite => !isTournamentTestBot(invite.profileId));

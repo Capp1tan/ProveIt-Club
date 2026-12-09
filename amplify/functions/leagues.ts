@@ -1,6 +1,7 @@
 import {S3Client,GetObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {roomDeadline,roomIsClosed,historyResult,allEntriesPaid,canClaimTournamentChest,chestClaimDeadline} from '../../shared/tournament-room';
+import {tournamentTeams} from '../../shared/tournament-teams';
 import {isBotTestTournament} from '../../shared/tournament-test-bots';
 import {ranks} from '../../shared/league-ranks';
 import {DynamoDBDocumentClient,QueryCommand,ScanCommand} from '@aws-sdk/lib-dynamodb';
@@ -13,8 +14,8 @@ const covers=new S3Client({});
 // Los puntos se calculan en el servidor. No hay campos de PP editables por el navegador.
 export const LEAGUE_START = '2026-10-18T21:35:00.000Z';
 const isEventWinner=(t:any,profileId:string)=>{
- if(t.winnerProfileId===profileId)return true;
- try{return JSON.parse(t.teams || '[]').some((team:any)=>team.id===t.winnerProfileId && team.memberIds?.includes(profileId));}catch{return false;}
+ const teams=tournamentTeams(t.teams);
+ return teams.length ? teams.some(team=>team.id===t.winnerProfileId && team.memberIds.includes(profileId)) : t.winnerProfileId===profileId;
 };
 
 /** Puntaje y rango derivados usando exactamente las reglas de las ligas. */

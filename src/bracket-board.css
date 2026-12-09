@@ -244,3 +244,11 @@
 @media(prefers-reduced-motion:reduce){
   .club-bracket .bracket-connections path[data-animate=true] { animation: none; }
 }
+
+.bracket-team-heading { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.bracket-team-heading .bracket-team-name,
+.club-bracket .bracket-team-members .bracket-team-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bracket-team-name { flex: 1; }
+.bracket-team-logo { width: 26px; height: 26px; flex: none; object-fit: contain; border-radius: 4px; }
+.bracket-team-emblem { max-width: 42%; color: var(--bracket-violet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+.bracket-captain { flex: none; margin-inline-start: auto; font-size: 10px; }

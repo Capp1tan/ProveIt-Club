@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { homeActivity, latestChampion } from '../../../shared/home-activity.ts';
+import {tournamentTeams} from '../../../shared/tournament-teams';
 import { listClubTournaments } from '../../tournaments-api.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { avatarUrl } from '../../auth-client.js';
@@ -93,6 +94,8 @@ export default function HomePage() {
 
   const activities = useMemo(() => homeActivity(rows), [rows]);
   const champion = useMemo(() => latestChampion(rows), [rows]);
+  const winningTeam = tournamentTeams(champion?.teams).find((team) => team.id === champion?.winnerProfileId);
+  const championProfileId = winningTeam?.captainId || winningTeam?.memberIds[0] || champion?.winnerProfileId;
   const syncGalleryPhoto = useCallback((photo) => setActiveGalleryPhoto(photo), []);
   const featuredPhoto = galleryPhotos.length
     ? galleryPhotos.find((photo) => photo.id === activeGalleryPhoto?.id) || galleryPhotos[2 % galleryPhotos.length]
@@ -101,15 +104,15 @@ export default function HomePage() {
   useEffect(() => {
     let alive = true;
     setChampionAvatar('');
-    if (!champion?.winnerProfileId) return () => { alive = false; };
-    void viewClubProfile(champion.winnerProfileId)
+    if (!championProfileId) return () => { alive = false; };
+    void viewClubProfile(championProfileId)
       .then((result) => result?.avatarPath
         ? avatarUrl(result.avatarPath, { profileId: result.id })
         : '')
       .then((url) => { if (alive) setChampionAvatar(url || ''); })
       .catch(() => { if (alive) setChampionAvatar(''); });
     return () => { alive = false; };
-  }, [champion?.winnerProfileId]);
+  }, [championProfileId]);
 
   useEffect(() => {
     let alive = true;
@@ -248,7 +251,7 @@ export default function HomePage() {
               </AnimatePresence>
             </> : <>
               <div className="react-champion-label">Último campeón</div>
-              <Link className="react-champion-name" to={`/perfil/${encodeURIComponent(champion.winnerProfileId)}`}><span className={championAvatar ? 'has-photo' : ''}>{championAvatar ? <img src={championAvatar} alt="" /> : Array.from(champion.winnerName)[0]}</span><strong>{champion.winnerName}</strong></Link>
+              <Link className="react-champion-name" to={`/perfil/${encodeURIComponent(championProfileId)}`}><span className={championAvatar ? 'has-photo' : ''}>{championAvatar ? <img src={championAvatar} alt="" /> : Array.from(champion.winnerName)[0]}</span><strong>{champion.winnerName}</strong></Link>
               <p>Ganó <b>{champion.name}</b>{champion.decidedAt && <> · {new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(champion.decidedAt))}</>}</p>
             </>}
           </div>

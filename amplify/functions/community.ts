@@ -16,7 +16,7 @@ const env=(k:string)=>process.env[k]!;
 export async function community(db:DynamoDBDocumentClient,sub:string,a:any){
  await assertActiveAccount(sub);
  const owner=(p:any)=>p?.owner?.split('::')[0];
- if(['COMMUNITY_COVER_UPLOAD','COMMUNITY_COVER_URL','COMMUNITY_PRIZE_IMAGE_URL'].includes(a.action))return coverAction(db,sub,a);
+ if(['COMMUNITY_COVER_UPLOAD','COMMUNITY_COVER_URL','COMMUNITY_PRIZE_IMAGE_URL','COMMUNITY_TEAM_IMAGE_URLS'].includes(a.action))return coverAction(db,sub,a);
  const get=async(t:string,id:string)=>(await db.send(new GetCommand({TableName:env(t),Key:{id},ConsistentRead:true}))).Item;
  if(a.action==='COMMUNITY_ROOM'){
   if(typeof a.tournamentId!=='string' || !/^[a-f0-9-]{36}$/i.test(a.tournamentId))throw new Error('Torneo inválido.');

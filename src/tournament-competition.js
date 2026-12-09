@@ -1,28 +1,36 @@
 import {competitionState,usesCompetition,competitionStart,pendingDrawApprovals,attendanceReady,hasManualDraw} from '../shared/competition.ts';
+import {canDrawTeamMembers,tournamentTeams} from '../shared/tournament-teams.ts';
 import {allEntriesPaid} from '../shared/tournament-room.ts';
 import {tournamentCompetition} from './tournaments-api.js';
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
 export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
  if(!usesCompetition(t) || t.winnerProfileId)return null;
  if(!allEntriesPaid(t) || !t.rosterStatuses?.every(v=>v==='ACCEPTED'))return null;
- const shared=t.format==='FREE_FOR_ALL';
+ const shared=t.format==='FREE_FOR_ALL',teams=tournamentTeams(t.teams);
  const manual=hasManualDraw(t),s=competitionState(t),root=el('section','','competition-actions rl-card'),mine=t.participantIds.find(id=>profiles.get(id)?.owner?.split('::')[0]===sub),start=competitionStart(t);
  if(Number.isFinite(start) && now>=start)return null;
  const message=el('p','','field-help');message.setAttribute('role','status');
  async function act(action,values){root.dataset.competitionBusy='true';root.querySelectorAll('button').forEach(b=>b.disabled=true);message.textContent='Guardando…';try{await tournamentCompetition(t.id,action,values);document.activeElement?.blur();await onChanged();}catch(e){delete root.dataset.competitionBusy;message.textContent=e.message;root.querySelectorAll('button').forEach(b=>b.disabled=false);}}
  if(!t.draw){
   if(attendanceReady(t) && sub===t.createdBySub){
-   const draw=el('button',shared?'Preparar prueba':manual?'Confirmar cruces elegidos':'Sortear participantes','primary-button');
+   const draw=el('button',shared?'Preparar prueba':manual?'Confirmar cruces elegidos':teams.length?'Sortear cruces entre equipos':'Sortear participantes','primary-button');
    draw.type='button';draw.dataset.drawSchedule='';
    draw.disabled=now<Date.parse(t.startsAt);
    draw.addEventListener('click',()=>void act('DRAW_SCHEDULE',{}));
-   root.append(draw,el('p',shared?'La prueba se puede preparar a la hora programada.':manual?'La llave elegida se habilita a la hora programada.':'El sorteo se habilita a la hora programada.','field-help'));
+   root.append(draw);
+   if(canDrawTeamMembers(teams)){
+    const shuffle=el('button','Sortear integrantes entre equipos','format-choice');
+    shuffle.type='button';shuffle.dataset.drawSchedule='';shuffle.disabled=draw.disabled;
+    shuffle.addEventListener('click',()=>void act('DRAW_ROSTER',{}));
+    root.append(shuffle,el('p','Se conservan los tamaños y los capitanes. Si se modifica un equipo, sus integrantes confirman la nueva distribución.','field-help'));
+   }
+   root.append(el('p',shared?'La prueba se puede preparar a la hora programada.':manual?'La llave elegida se habilita a la hora programada.':'El sorteo se habilita a la hora programada.','field-help'));
   }else root.append(el('p',shared?'El organizador preparará la prueba.':manual?'Se usarán los cruces elegidos por el organizador.':'El organizador sorteará los cruces.'));
 
  }
 
  const pending=pendingDrawApprovals(t,s);
- if(pending.length){root.append(el('p','La llave fue modificada. Inicio detenido hasta que los afectados acepten su nueva posición.','tournament-notice'));if(mine && pending.includes(mine)){const accept=el('button','Acepto la llave modificada','primary-button');accept.type='button';accept.addEventListener('click',()=>void act('ACCEPT_DRAW',{drawRevision:s.revision}));root.append(accept);}}
+ if(pending.length){root.append(el('p',s.rosterDraw?'Confirmá la distribución de equipos para iniciar el torneo.':'La llave fue modificada. Inicio detenido hasta que los afectados acepten su nueva posición.','tournament-notice'));if(mine && pending.includes(mine)){const accept=el('button',s.rosterDraw?'Acepto mi equipo':'Acepto la llave modificada','primary-button');accept.type='button';accept.addEventListener('click',()=>void act('ACCEPT_DRAW',{drawRevision:s.revision}));root.append(accept);}}
  if(t.draw && !shared && sub===t.createdBySub){
  const details=el('details'),summary=el('summary','Cambiar posiciones antes del inicio'),form=el('form','','community-form'),from=el('select'),to=el('select'),reason=el('input');
  let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
@@ -39,6 +47,16 @@ export function drawAudit(t){
  if(!usesCompetition(t))return null;const s=competitionState(t);if(!s.originalDraw)return null;
  const root=el('details','','tournament-panel draw-audit');root.append(el('summary',hasManualDraw(t)?'Llave original y cambios de posiciones':'Sorteo original y cambios de posiciones'));
  const names=Object.fromEntries(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{};for(const team of teams)names[team.id]=team.name;
+ if(s.rosterDraw){
+  const display=new Map(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));
+  root.append(el('h3','Sorteo de integrantes'));
+  for(const team of teams){
+   const before=s.rosterDraw.before.find(row=>row.id===team.id);
+   if(!before)continue;
+   const card=el('article','','draw-change');
+   card.append(el('strong',team.name),el('p','Antes: '+before.memberIds.map(id=>display.get(id) || id).join(' · ')),el('p','Después: '+team.memberIds.map(id=>display.get(id) || id).join(' · ')));root.append(card);
+  }
+ }
  const original=JSON.parse(s.originalDraw),list=el('ol');original.order.forEach(p=>list.append(el('li',p.name)));root.append(el('h3',hasManualDraw(t)?'Orden elegido al crear el torneo':'Orden original del sorteo'),list);
  // Los encuentros originales muestran contra quién había tocado jugar.
  for(const round of original.rounds){for(const m of round.matches){const a=m.left?.playerId,b=m.right?.playerId;if(a || b)root.append(el('p',round.name+': '+(names[a] || 'Pase libre')+' vs '+(names[b] || 'Pase libre')));}}

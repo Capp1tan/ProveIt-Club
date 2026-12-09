@@ -37,18 +37,28 @@ function ProfileAvatar({ profile }) {
   return <span className="react-create-avatar">{image ? <img src={image} alt="" loading="lazy" /> : Array.from(profile.nickname || '?')[0]?.toUpperCase()}</span>;
 }
 
+function TeamLogoPreview({ file }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
+  return url && <img className="react-create-team-logo" src={url} alt="Vista previa del logo del equipo" />;
+}
+
 function ChoiceCards({ legend, value, options, onChange, disabled=false }) {
   const group = useId();
   return <fieldset className="react-create-choice" disabled={disabled}><legend>{legend}</legend><div>{options.map(([key, label]) => <label key={key} className={value === key ? 'is-selected' : ''}><input type="radio" name={group} checked={value === key} onChange={() => onChange(key)} /><span>{label}</span></label>)}</div></fieldset>;
 }
 
-function CompetitionFormats({ selected, onSelect, count, teamMode, teamSize, locked }) {
+function CompetitionFormats({ selected, onSelect, count, teamMode, locked }) {
   return <details open className="react-create-disclosure react-create-format-options">
     <summary>02 · Formato de competencia</summary>
     <div className="react-create-disclosure-body">
       <div className="react-create-formats">{formats.map((option) => {
         const duel = option.id === 'DUEL';
-        const name = duel && teamMode ? 'Duelo ' + teamSize + 'v' + teamSize : option.name;
+        const name = duel && teamMode ? 'Duelo por equipos' : option.name;
         const units = teamMode ? 'equipos' : 'participantes';
         const reason = locked ? 'Publicación pendiente'
           : duel && count !== 2 ? 'Requiere 2 ' + units
@@ -63,10 +73,10 @@ function CompetitionFormats({ selected, onSelect, count, teamMode, teamSize, loc
   </details>;
 }
 
-function CompetitionFormatGuide({ selected, count, teamMode, teamSize }) {
+function CompetitionFormatGuide({ selected, count, teamMode }) {
   const format = formats.find((item) => item.id === selected);
   return <aside className="react-create-format-guide" aria-live="polite">
-    <h3>{selected === 'DUEL' && teamMode ? 'Duelo ' + teamSize + 'v' + teamSize : format.name}</h3>
+    <h3>{selected === 'DUEL' && teamMode ? 'Duelo por equipos' : format.name}</h3>
     <p>{selected === 'DUEL' && teamMode ? 'Dos equipos compiten entre sí. El juez o el organizador registra al ganador.' : format.description}</p>
     <p>{selected === 'DUEL' && teamMode ? 'Cada integrante confirma su invitación.' : format.example}</p>
     <p>{selected === 'SWISS' && count >= SWISS_MIN_COMPETITORS ? 'Con tu cupo se juegan ' + swissRoundCount(count) + ' rondas. ' + format.detail : format.detail}</p>
@@ -87,10 +97,12 @@ export default function CreateTournamentPage() {
   const [activeSlot, setActiveSlot] = useState(null);
   const [selectedFormat, setSelectedFormat] = useState('DUEL');
   const [teamMode, setTeamMode] = useState(false);
-  const [teamSize, setTeamSize] = useState(4);
   const [teamCountSetting, setTeamCountSetting] = useState(2);
   const [teamAssignments, setTeamAssignments] = useState({});
   const [teamNames, setTeamNames] = useState([]);
+  const [teamCaptains, setTeamCaptains] = useState({});
+  const [teamEmblems, setTeamEmblems] = useState({});
+  const [teamFiles, setTeamFiles] = useState({});
   const [participants, setParticipants] = useState([]);
   const [judges, setJudges] = useState([]);
   const [profiles, setProfiles] = useState([]);
@@ -116,8 +128,8 @@ export default function CreateTournamentPage() {
   const cache = useRef(null);
 
   const noJudge = fields.arbitrationMode === 'ORGANIZER';
-  const teamCount = teamMode ? teamCountSetting : 0;
-  const capacity = teamMode ? teamCount * teamSize : Number(fields.count);
+  const capacity = Number(fields.count);
+  const teamCount = teamMode ? Math.min(teamCountSetting, capacity) : 0;
   const competitionCount = teamMode ? teamCount : capacity;
   const botTest = participants.some(isTournamentTestBot);
   const hasTestBots = profiles.some((person) => isTournamentTestBot(person.id));
@@ -132,7 +144,10 @@ export default function CreateTournamentPage() {
   const previewPlayers = useMemo(() => {
     const people = new Map(selectedPeople.map((person) => [person.id, person]));
     const competitors = teamMode
-      ? teamRoster.map((team, index) => ({ id: `team-${index}`, name: team.name, members: team.members.map(({ id, nickname, avatarPath }) => ({ id, name: nickname, avatarPath })) }))
+      ? teamRoster.map((team, index) => ({
+        id: 'team-' + index, name: team.name, emblem: teamEmblems[index],
+        members: team.members.map(({id,nickname,avatarPath}) => ({id,name:nickname,avatarPath,captain:id===teamCaptains[index]})),
+      }))
       : participants.map((id, index) => ({ id, name: people.get(id)?.nickname || `Invitado ${index + 1}`, avatarPath: people.get(id)?.avatarPath }));
     if (!manual) return competitors;
     const byId = new Map(competitors.map((competitor) => [competitor.id, competitor]));
@@ -142,7 +157,7 @@ export default function CreateTournamentPage() {
     return slots.map((competitor, index) => competitor ?? unplaced.shift() ?? {
       id: `vacant-${index}`, name: 'Cupo por invitar', vacant: true,
     });
-  }, [teamMode, teamRoster, participants, selectedPeople, manual, manualSlots, competitionCount]);
+  }, [teamMode, teamRoster, teamCaptains, teamEmblems, participants, selectedPeople, manual, manualSlots, competitionCount]);
 
   const swapSlots = useCallback((from, to) => {
     if (from === to) return;
@@ -203,10 +218,11 @@ export default function CreateTournamentPage() {
         if (Array.isArray(draft.participants)) setParticipants(draft.participants.filter((id) => typeof id === 'string'));
         if (Array.isArray(draft.judges)) setJudges(draft.judges.filter((id) => typeof id === 'string'));
         if (draft.teamMode === true) setTeamMode(true);
-        if (Number.isInteger(draft.teamSize) && draft.teamSize >= 2 && draft.teamSize <= 32) setTeamSize(draft.teamSize);
-        if (Number.isInteger(draft.teamCountSetting) && draft.teamCountSetting >= 2 && draft.teamCountSetting <= Math.floor(MAX_PLAYERS / (draft.teamSize || 4))) setTeamCountSetting(draft.teamCountSetting);
+        if (Number.isInteger(draft.teamCountSetting) && draft.teamCountSetting >= 2 && draft.teamCountSetting <= MAX_PLAYERS) setTeamCountSetting(draft.teamCountSetting);
         if (draft.teamAssignments && typeof draft.teamAssignments === 'object') setTeamAssignments(draft.teamAssignments);
         if (Array.isArray(draft.teamNames)) setTeamNames(draft.teamNames);
+        if (draft.teamCaptains && typeof draft.teamCaptains === 'object') setTeamCaptains(draft.teamCaptains);
+        if (draft.teamEmblems && typeof draft.teamEmblems === 'object') setTeamEmblems(draft.teamEmblems);
         if (typeof draft.coverPath === 'string' && draft.coverPath.startsWith(`tournament-covers/${user.userId}/${draft.tournamentId}/`)) cache.current = { ...(cache.current || {}), coverPath: draft.coverPath };
         if (draft.pendingRequest?.tournamentId === draft.tournamentId) setRetryRequest(draft.pendingRequest);
         if (draft.step === 2) setStep(2);
@@ -242,29 +258,22 @@ export default function CreateTournamentPage() {
         name: fields.name, activity: fields.activity, overview: fields.overview, description: fields.description,
         participantLimit: capacity, arbitrationMode: fields.arbitrationMode, prizeExpected: fields.prizeExpected,
         prizeTitle: fields.prizeTitle, prizeHolder: fields.prizeHolder, startsLocal: fields.startsLocal, startsEdited, pairingMode, manualSlots,
-        participants, judges, format: selectedFormat, teamMode, teamSize, teamCountSetting, teamAssignments, teamNames, step, tournamentId: tournamentId.current,
+        participants, judges, format: selectedFormat, teamMode, teamCountSetting, teamAssignments, teamNames, teamCaptains, teamEmblems, step, tournamentId: tournamentId.current,
         coverPath: cache.current?.coverPath || '', pendingRequest: retryRequest,
       }));
     } catch { /* El borrador es de sesión y nunca guarda teléfonos, correos ni imágenes originales. */ }
-  }, [user?.userId, draftReady, fields, capacity, participants, judges, selectedFormat, teamMode, teamSize, teamCountSetting, teamAssignments, teamNames, startsEdited, pairingMode, manualSlots, step, retryRequest]);
+  }, [user?.userId, draftReady, fields, capacity, participants, judges, selectedFormat, teamMode, teamCountSetting, teamAssignments, teamNames, teamCaptains, teamEmblems, startsEdited, pairingMode, manualSlots, step, retryRequest]);
 
   useEffect(() => {
     if (noJudge && judges.length) setJudges([]);
   }, [noJudge, judges.length]);
 
   useEffect(() => {
-    if (!teamMode || teamCount < 2) return;
-    setTeamAssignments((current) => {
-      const counts = Array(teamCount).fill(0), next = {};
-      for (const id of participants) {
-        const previous = Number(current[id]);
-        const index = Number.isInteger(previous) && previous >= 0 && previous < teamCount && counts[previous] < teamSize
-          ? previous : counts.findIndex((count) => count < teamSize);
-        if (index >= 0) { next[id] = index; counts[index] += 1; }
-      }
-      return next;
-    });
-  }, [teamMode, teamCount, teamSize, participants]);
+    if (!teamMode) return;
+    setTeamAssignments((current) => Object.fromEntries(
+      Object.entries(current).filter(([id,index]) => participants.includes(id) && index >= 0 && index < teamCount),
+    ));
+  }, [teamMode, teamCount, participants]);
 
   useEffect(() => {
     if (formats.find((format) => format.id === selectedFormat)?.minParticipants > competitionCount) setSelectedFormat('ROUND_ROBIN');
@@ -283,13 +292,13 @@ export default function CreateTournamentPage() {
       return scheduleLabel(utc, zone);
     } catch { return 'Elegí una fecha futura y válida.'; }
   }, [fields.startsLocal, zone]);
-  const selectedFormatLabel = selectedFormat === 'DUEL' && teamMode ? `Duelo ${teamSize}v${teamSize}` : formats.find((item) => item.id === selectedFormat)?.name;
+  const selectedFormatLabel = selectedFormat === 'DUEL' && teamMode ? 'Duelo por equipos' : formats.find((item) => item.id === selectedFormat)?.name;
 
   const showNotice = (message, isError = false) => { setNotice(message); setError(isError); };
 
   const persistDraftNow = () => {
     if (!user?.userId) return;
-    try { sessionStorage.setItem(makeDraftKey(user.userId), JSON.stringify({ ...fields, startsEdited, pairingMode, manualSlots, participantLimit: capacity, participants, judges, format: selectedFormat, teamMode, teamSize, teamCountSetting, teamAssignments, teamNames, step, tournamentId: tournamentId.current, coverPath: cache.current?.coverPath || '', pendingRequest: retryRequest })); } catch {}
+    try { sessionStorage.setItem(makeDraftKey(user.userId), JSON.stringify({ ...fields, startsEdited, pairingMode, manualSlots, participantLimit: capacity, participants, judges, format: selectedFormat, teamMode, teamCountSetting, teamAssignments, teamNames, teamCaptains, teamEmblems, step, tournamentId: tournamentId.current, coverPath: cache.current?.coverPath || '', pendingRequest: retryRequest })); } catch {}
   };
 
   async function chooseCover(file) {
@@ -310,7 +319,7 @@ export default function CreateTournamentPage() {
     const setter = role === 'participant' ? setParticipants : setJudges;
     if (target.includes(id)) {
       setter(target.filter((item) => item !== id));
-      if (role === 'participant') setTeamAssignments((current) => { const next = { ...current }; delete next[id]; return next; });
+      if (role === 'participant') moveMember(id, '');
     }
     else {
       const limit = role === 'participant' ? capacity : MAX_JUDGES;
@@ -321,31 +330,34 @@ export default function CreateTournamentPage() {
         showNotice('No podés elegir dos perfiles de la misma cuenta para el mismo rol.', true);
         return;
       }
-      if (role === 'participant' && teamMode && teamCount >= 2) {
+      if (role === 'participant' && teamMode) {
         const counts = Array(teamCount).fill(0);
-        target.forEach((member) => { const index = Number(teamAssignments[member]); if (Number.isInteger(index) && index >= 0 && index < teamCount) counts[index] += 1; });
-        const available = counts.findIndex((count) => count < teamSize);
-        if (available < 0) return showNotice('Todos los equipos están completos.', true);
-        setTeamAssignments((current) => ({ ...current, [id]: available }));
+        for (const member of target) {
+          if (teamAssignments[member] != null) counts[teamAssignments[member]]++;
+        }
+        moveMember(id, String(counts.indexOf(Math.min(...counts))));
       }
       setter([...target, id]);
     }
     showNotice('');
   }
 
-  function rebalanceTeams(size = teamSize, memberIds = participants) {
-    const next = {};
-    memberIds.forEach((id, index) => { next[id] = Math.floor(index / size); });
-    setTeamAssignments(next);
+  function moveMember(id, index) {
+    setTeamAssignments((current) => {
+      const next = { ...current };
+      if (index === '') delete next[id];
+      else next[id] = Number(index);
+      return next;
+    });
+    setTeamCaptains((current) => Object.fromEntries(Object.entries(current).filter(
+      ([team, captain]) => captain !== id || (index !== '' && Number(team) === Number(index)),
+    )));
   }
 
-  function changeTeamMode(enabled) {
-    setTeamMode(enabled);
-    if (enabled) {
-      setField('count', teamCountSetting * teamSize);
-      rebalanceTeams();
-    }
-    else setTeamAssignments({});
+  function changeTeamCount(value) {
+    const next = Number(value);
+    setTeamCountSetting(next);
+    setTeamCaptains((current) => Object.fromEntries(Object.entries(current).filter(([index]) => Number(index) < next)));
   }
 
   function validateFirstStep() {
@@ -353,7 +365,6 @@ export default function CreateTournamentPage() {
     if (fields.activity.trim().length < 2) return showNotice('Indicá el juego o la actividad.', true), false;
     if (fields.description.trim().length < 10) return showNotice('Escribí reglas de al menos 10 caracteres.', true), false;
     if (!Number.isInteger(capacity) || capacity < 2 || capacity > MAX_PLAYERS) return showNotice('Elegí entre 2 y 64 participantes.', true), false;
-    if (teamMode && (!Number.isInteger(teamSize) || teamSize < 2 || teamSize > 32 || !Number.isInteger(teamCountSetting) || teamCountSetting < 2 || capacity > MAX_PLAYERS)) return showNotice('Elegí al menos dos equipos y mantené el total en 64 jugadores o menos.', true), false;
     if (coverWorking) return showNotice('Esperá a que termine de prepararse la imagen.', true), false;
     showNotice('');
     return true;
@@ -379,8 +390,10 @@ export default function CreateTournamentPage() {
     if (!retryRequest && participants.length !== capacity) return showNotice(`Elegí exactamente ${capacity} participantes. Seleccionaste ${participants.length}.`, true);
     if (!retryRequest && selectedFormat === 'DUEL' && competitionCount !== 2) return showNotice(teamMode ? 'El enfrentamiento por equipos necesita exactamente dos equipos.' : 'El Duelo 1v1 necesita exactamente 2 participantes.', true);
     if (!retryRequest && teamMode) {
-      const counts = Array(teamCount).fill(0); participants.forEach((id) => { const index = Number(teamAssignments[id]); if (Number.isInteger(index) && index >= 0 && index < teamCount) counts[index] += 1; });
-      if (counts.some((count) => count !== teamSize)) return showNotice('Completá todos los equipos con la misma cantidad de jugadores.', true);
+      if (participants.some((id) => teamAssignments[id] == null || teamAssignments[id] >= teamCount)
+        || teamRoster.some((team) => !team.members.length || !team.name.trim())) {
+        return showNotice('Asigná a todos los invitados y dejá al menos un integrante en cada equipo.', true);
+      }
     }
     if (!retryRequest && !noJudge && !judges.length) return showNotice('Elegí al menos un juez o cambiá el torneo a «Sin juez».', true);
     if (!retryRequest && fields.prizeExpected && (!fields.prizeTitle.trim() || !fields.prizeHolder.trim())) return showNotice('Completá el nombre del premio y quién lo entrega.', true);
@@ -392,6 +405,7 @@ export default function CreateTournamentPage() {
     }
 
     setSaving(true);
+    let attemptedPublication = Boolean(retryRequest);
     try {
       let coverPath = retryRequest?.coverPath || cache.current?.coverPath || null;
       if (!retryRequest && cover && !coverPath) {
@@ -406,11 +420,21 @@ export default function CreateTournamentPage() {
       }
       let request = retryRequest;
       if (!request) {
-        const teams = teamMode ? Array.from({ length: teamCount }, (_, index) => ({
-          name: (teamNames[index] || `Equipo ${index + 1}`).trim(),
-          memberIds: participants.filter((id) => Number(teamAssignments[id]) === index),
-        })) : null;
-        if (teamMode && teams.some((team) => team.memberIds.length !== teamSize || team.name.length < 2 || team.name.length > 40)) throw new Error('Completá equipos iguales, con nombre y con todos sus integrantes asignados.');
+        let teams = null;
+        if (teamMode) {
+          teams = [];
+          for (const [index, team] of teamRoster.entries()) {
+            const memberIds = participants.filter((id) => teamAssignments[id] === index);
+            const captainId = memberIds.includes(teamCaptains[index]) ? teamCaptains[index] : undefined;
+            const emblem = teamEmblems[index]?.trim();
+            let imagePath;
+            if (teamFiles[index]) {
+              showNotice('Subiendo el logo de ' + team.name + '…');
+              imagePath = await uploadTournamentCover(tournamentId.current, await prepareCover(teamFiles[index]));
+            }
+            teams.push({ name: team.name.trim(), memberIds, captainId, emblem, imagePath });
+          }
+        }
         const manualOrder = manual
           ? previewPlayers.filter(({ vacant }) => !vacant).map(({ id }) => teams ? teams[Number(id.slice(5))].memberIds[0] : id)
           : undefined;
@@ -426,20 +450,23 @@ export default function CreateTournamentPage() {
           coverPath, treasurerId: null,
         };
         setRetryRequest(request);
-        try { sessionStorage.setItem(makeDraftKey(user.userId), JSON.stringify({ ...fields, startsEdited, pairingMode, manualSlots, participantLimit: capacity, participants, judges, format: selectedFormat, teamMode, teamSize, teamCountSetting, teamAssignments, teamNames, step, tournamentId: tournamentId.current, coverPath, pendingRequest: request })); } catch {}
+        try { sessionStorage.setItem(makeDraftKey(user.userId), JSON.stringify({ ...fields, startsEdited, pairingMode, manualSlots, participantLimit: capacity, participants, judges, format: selectedFormat, teamMode, teamCountSetting, teamAssignments, teamNames, teamCaptains, teamEmblems, step, tournamentId: tournamentId.current, coverPath, pendingRequest: request })); } catch {}
       }
       showNotice(botTest ? 'Creando torneo de prueba…' : fee.freeEntries || organizerExempt ? 'Creando torneo y enviando invitaciones…' : fields.payerMode==='ORGANIZER' ? 'Preparando el pago de creación. Todavía no se realizó ningún cobro.' : 'Creando torneo y preparando las invitaciones…');
+      attemptedPublication = true;
       const result = await createClubTournament(request);
       try { sessionStorage.removeItem(makeDraftKey(user.userId)); } catch {}
       if (result.status === 'EXEMPT') navigate(`/torneo?id=${encodeURIComponent(result.id)}`, { replace: true });
       else navigate(`/pago?id=${encodeURIComponent(result.id)}`, { replace: true });
     } catch (cause) {
       let known = Boolean(retryRequest);
-      try {
-        const client = await tournamentClient();
-        const result = await client.models.TournamentPayment.get({ id: tournamentId.current });
-        known ||= Boolean(result.data?.id);
-      } catch { known = true; }
+      if (attemptedPublication && !known) {
+        try {
+          const client = await tournamentClient();
+          const result = await client.models.TournamentPayment.get({ id: tournamentId.current });
+          known = Boolean(result.data?.id);
+        } catch { known = true; }
+      }
       if (!known) setRetryRequest(null);
       showNotice(`${statusError(cause)}${known ? ' El reintento conservará la misma solicitud para evitar duplicados.' : ''}`, true);
     } finally { setSaving(false); }
@@ -453,7 +480,7 @@ export default function CreateTournamentPage() {
     cache.current = null;
     setRetryRequest(null); setFields({ name: '', activity: '', overview: '', description: '', count: 2, arbitrationMode: 'JUDGES', payerMode:'PARTICIPANTS', prizeExpected: false, prizeTitle: '', prizeHolder: '', startsLocal: localDateValue() });
     setStartsEdited(false); setPairingMode('RANDOM'); setManualSlots([]); setActiveSlot(null);
-    setParticipants([]); setJudges([]); setSelectedFormat('DUEL'); setTeamMode(false); setTeamSize(4); setTeamCountSetting(2); setTeamAssignments({}); setTeamNames([]); setCover(null); setPrizeFile(null); setStep(1); showNotice('Borrador nuevo listo.');
+    setParticipants([]); setJudges([]); setSelectedFormat('DUEL'); setTeamMode(false); setTeamCaptains({}); setTeamEmblems({}); setTeamFiles({}); setTeamCountSetting(2); setTeamAssignments({}); setTeamNames([]); setCover(null); setPrizeFile(null); setStep(1); showNotice('Borrador nuevo listo.');
   };
 
   useEffect(() => {
@@ -497,13 +524,9 @@ export default function CreateTournamentPage() {
               <label><span>Juego o actividad <b className="react-create-required" aria-hidden="true">*</b></span><input required minLength={2} maxLength={80} value={fields.activity} onChange={(event) => setField('activity', event.target.value)} placeholder="LoL, tenis, fútbol, trivia…" disabled={Boolean(retryRequest)} /></label>
               <label>Descripción <small>opcional</small><textarea maxLength={500} rows={2} value={fields.overview} onChange={(event) => setField('overview', event.target.value)} placeholder="Un encuentro para competir y compartir." disabled={Boolean(retryRequest)} /></label>
               <label><span>Reglas <b className="react-create-required" aria-hidden="true">*</b></span><textarea required minLength={10} maxLength={1000} rows={4} value={fields.description} onChange={(event) => setField('description', event.target.value)} placeholder="Cómo se compite, cómo se gana y qué pasa si hay empate." disabled={Boolean(retryRequest)} /></label>
-              {!teamMode && <label><span>Número de participantes <b className="react-create-required" aria-hidden="true">*</b></span><input type="number" required min={2} max={MAX_PLAYERS} step={1} value={fields.count} onChange={(event) => { const count = Math.max(2, Math.min(MAX_PLAYERS, Number(event.target.value) || 2)); setField('count', count); }} disabled={Boolean(retryRequest)} /><small>De 2 a 64 cuentas. Se invitarán en la próxima etapa.</small></label>}
-              <ChoiceCards legend="Modalidad" value={teamMode ? 'teams' : 'individual'} onChange={(value) => changeTeamMode(value === 'teams')} disabled={Boolean(retryRequest)} options={[[ 'individual', 'Individual' ], [ 'teams', 'Por equipos' ]]} />
-              {teamMode && <div className="react-create-team-structure">
-                <label><span>Cantidad de equipos <b className="react-create-required" aria-hidden="true">*</b></span><select required value={teamCountSetting} onChange={(event) => { const count = Number(event.target.value); setTeamCountSetting(count); setField('count', count * teamSize); }} disabled={Boolean(retryRequest)}>{Array.from({ length: Math.max(1, Math.floor(MAX_PLAYERS / teamSize) - 1) }, (_, index) => index + 2).map((count) => <option key={count} value={count}>{count} equipos</option>)}</select></label>
-                <label><span>Jugadores por equipo <b className="react-create-required" aria-hidden="true">*</b></span><select required value={teamSize} onChange={(event) => { const size = Number(event.target.value); const count = Math.min(teamCountSetting, Math.max(2, Math.floor(MAX_PLAYERS / size))); setTeamSize(size); setTeamCountSetting(count); setField('count', count * size); rebalanceTeams(size); }} disabled={Boolean(retryRequest)}>{Array.from({ length: Math.max(1, Math.min(32, Math.floor(MAX_PLAYERS / teamCountSetting)) - 1) }, (_, index) => index + 2).map((size) => <option key={size} value={size}>{size} · {size}v{size}</option>)}</select></label>
-                <p>Con esta selección: {teamCountSetting} equipos de {teamSize} jugadores ({capacity} en total). Un 3v3 clásico son 2 equipos de 3.</p>
-              </div>}
+              <label><span>Número de participantes <b className="react-create-required" aria-hidden="true">*</b></span><input type="number" required min={2} max={MAX_PLAYERS} step={1} value={fields.count} onChange={(event) => { const count = Math.max(2, Math.min(MAX_PLAYERS, Number(event.target.value) || 2)); setField('count', count); }} disabled={Boolean(retryRequest)} /><small>De 2 a 64 cuentas. Se invitarán en la próxima etapa.</small></label>
+              <ChoiceCards legend="Modalidad" value={teamMode ? 'teams' : 'individual'} onChange={(value) => setTeamMode(value === 'teams')} disabled={Boolean(retryRequest)} options={[[ 'individual', 'Individual' ], [ 'teams', 'Por equipos' ]]} />
+              {teamMode && <p className="react-create-help">Vas a definir los equipos en la siguiente etapa. El cupo total es de {capacity} participantes.</p>}
               <ChoiceCards legend="¿El torneo cuenta con jurado?" value={fields.arbitrationMode} onChange={(value) => setField('arbitrationMode', value)} options={[[ 'JUDGES', 'Sí, invito juez' ], [ 'ORGANIZER', 'No, decido yo' ]]} />
               {noJudge && <p className="react-create-hint">Sin juez, el organizador decide el resultado final. Los invitados verán esta condición antes de confirmar.</p>}
               <ChoiceCards legend="¿Se prevé un premio?" value={fields.prizeExpected ? 'yes' : 'no'} onChange={(value) => setField('prizeExpected', value === 'yes')} options={[[ 'yes', 'Sí' ], [ 'no', 'No' ]]} />
@@ -520,20 +543,61 @@ export default function CreateTournamentPage() {
           {retryRequest && <div className="react-create-hint">Esta solicitud ya fue preparada. El reintento conserva su contenido para evitar crear o cobrar un duplicado. <button type="button" onClick={clearDraft}>Crear un torneo nuevo</button></div>}
           <div className="react-create-setup">
             <div className="react-create-main-options">
-              <details open className="react-create-disclosure"><summary>01 · Participantes <span>{participants.length} / {capacity}</span></summary><div className="react-create-disclosure-body"><label>Buscar cuentas del club<input type="search" value={peopleQuery} onChange={(event) => setPeopleQuery(event.target.value)} placeholder="Buscar por nick…" /></label><p className="react-create-help" role="status">{peopleLoading ? 'Cargando cuentas del club…' : `${profiles.length} cuentas disponibles. Cada invitado debe tener el perfil completo.`}</p>{hasTestBots && <button type="button" className="react-create-text-button" onClick={() => setPeopleQuery(peopleQuery === 'bot' ? '' : 'bot')}>{peopleQuery === 'bot' ? 'Ver todas las cuentas' : 'Buscar bots de prueba'}</button>}{teamMode ? <div className="react-create-team-config"><div className="react-create-team-names">{teamRoster.map((team, index) => <label key={index}>Nombre del equipo {index + 1}<input maxLength={40} value={teamNames[index] ?? `Equipo ${index + 1}`} onChange={(event) => setTeamNames((current) => { const next = [...current]; next[index] = event.target.value; return next; })} disabled={Boolean(retryRequest)} /></label>)}</div><div className="react-create-team-rosters">{teamRoster.map((team, index) => <div key={index} className={team.members.length === teamSize ? 'is-balanced' : 'is-unbalanced'}><strong>{team.name}<span>{team.members.length}/{teamSize}</span></strong><small>{team.members.length ? team.members.map((person) => person.nickname).join(' · ') : 'Todavía sin integrantes'}</small></div>)}</div><p className="react-create-help">Podés cambiar a cada jugador de equipo desde su selector. La cantidad puede quedar despareja mientras organizás; al publicar debe quedar completa en cada equipo.</p><div className="react-create-team-assignments">{selectedPeople.map((person) => <label key={person.id} className="react-create-team-member"><ProfileAvatar profile={person} /><span>{person.nickname}</span><select aria-label={`Equipo de ${person.nickname}`} value={teamAssignments[person.id] ?? ''} onChange={(event) => { const next = Number(event.target.value); setTeamAssignments((current) => ({ ...current, [person.id]: next })); }} disabled={Boolean(retryRequest)}><option value="" disabled>Asignar equipo</option>{Array.from({ length: teamCount }, (_, index) => <option key={index} value={index}>{teamNames[index] || `Equipo ${index + 1}`}</option>)}</select><button type="button" onClick={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest)} aria-label={`Quitar a ${person.nickname}`}>×</button></label>)}</div></div> : <div className="react-create-selected">{selectedPeople.map((person) => <button type="button" key={person.id} onClick={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest)} aria-label={`Quitar a ${person.nickname}`}><ProfileAvatar profile={person} />{person.nickname} <span aria-hidden="true">×</span></button>)}</div>}<div className="react-create-person-list">{filteredPeople.map((person) => <label key={person.id} className={participants.includes(person.id) ? 'is-selected' : ''}><input type="checkbox" checked={participants.includes(person.id)} onChange={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest) || (!participants.includes(person.id) && participants.length >= capacity) || profiles.some((item) => item.id !== person.id && participants.includes(item.id) && owner(item) === owner(person))} /><ProfileAvatar profile={person} /><span>{person.nickname}</span><small>{participants.includes(person.id) ? '✓ Seleccionado' : isTournamentTestBot(person.id) ? 'Bot de prueba' : 'Elegir'}</small></label>)}{!peopleLoading && !filteredPeople.length && <p>No hay perfiles para esa búsqueda.</p>}</div><button type="button" className="react-create-text-button" onClick={() => { setPeopleLoading(true); registeredProfiles({ includeTestBots: true }).then((items) => setProfiles(items.filter((item) => item.accountComplete))).catch((cause) => showNotice(statusError(cause), true)).finally(() => setPeopleLoading(false)); }}>Actualizar lista ↻</button></div></details>
+              <details open className="react-create-disclosure"><summary>01 · Participantes <span>{participants.length} / {capacity}</span></summary><div className="react-create-disclosure-body"><label>Buscar cuentas del club<input type="search" value={peopleQuery} onChange={(event) => setPeopleQuery(event.target.value)} placeholder="Buscar por nick…" /></label><p className="react-create-help" role="status">{peopleLoading ? 'Cargando cuentas del club…' : `${profiles.length} cuentas disponibles. Cada invitado debe tener el perfil completo.`}</p>{hasTestBots && <button type="button" className="react-create-text-button" onClick={() => setPeopleQuery(peopleQuery === 'bot' ? '' : 'bot')}>{peopleQuery === 'bot' ? 'Ver todas las cuentas' : 'Buscar bots de prueba'}</button>}<div className="react-create-selected">{selectedPeople.map((person) => <button type="button" key={person.id} onClick={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest)} aria-label={'Quitar a ' + person.nickname}><ProfileAvatar profile={person} />{person.nickname}<span aria-hidden="true">×</span></button>)}</div><div className="react-create-person-list">{filteredPeople.map((person) => <label key={person.id} className={participants.includes(person.id) ? 'is-selected' : ''}><input type="checkbox" checked={participants.includes(person.id)} onChange={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest) || (!participants.includes(person.id) && participants.length >= capacity) || profiles.some((item) => item.id !== person.id && participants.includes(item.id) && owner(item) === owner(person))} /><ProfileAvatar profile={person} /><span>{person.nickname}</span><small>{participants.includes(person.id) ? '✓ Seleccionado' : isTournamentTestBot(person.id) ? 'Bot de prueba' : 'Elegir'}</small></label>)}{!peopleLoading && !filteredPeople.length && <p>No hay perfiles para esa búsqueda.</p>}</div><button type="button" className="react-create-text-button" onClick={() => { setPeopleLoading(true); registeredProfiles({ includeTestBots: true }).then((items) => setProfiles(items.filter((item) => item.accountComplete))).catch((cause) => showNotice(statusError(cause), true)).finally(() => setPeopleLoading(false)); }}>Actualizar lista ↻</button></div></details>
             </div>
             <aside className="react-create-side-options">
               {!noJudge && <details open className="react-create-disclosure"><summary>03 · Jurado y condiciones <span>{judges.length} elegidos</span></summary><div className="react-create-disclosure-body"><p className="react-create-help">Elegí jueces. Cada persona debe aceptar el cargo y sus condiciones.</p><div className="react-create-person-list react-create-judge-list">{filteredPeople.filter((person) => !isTournamentTestBot(person.id)).map((person) => <label key={person.id} className={judges.includes(person.id) ? 'is-selected' : ''}><input type="checkbox" checked={judges.includes(person.id)} onChange={() => toggleSelection('judge', person.id)} disabled={Boolean(retryRequest) || (!judges.includes(person.id) && judges.length >= MAX_JUDGES) || profiles.some((item) => item.id !== person.id && judges.includes(item.id) && owner(item) === owner(person))} /><ProfileAvatar profile={person} /><span>{person.nickname}</span><small>{judges.includes(person.id) ? '✓ Seleccionado' : 'Elegir'}</small></label>)}</div></div></details>}
               <details open className="react-create-disclosure"><summary>04 · Cómo se cubre el costo</summary><div className="react-create-disclosure-body"><ChoiceCards legend="Elegí quién paga" value={fields.payerMode} onChange={(value)=>setField('payerMode',value)} disabled={Boolean(retryRequest) || botTest} options={[[ 'ORGANIZER', 'El organizador cubre el costo completo' ],[ 'PARTICIPANTS', 'Se reparte entre los participantes' ]]} />{botTest ? <p className="react-create-help">Los torneos con bots son gratuitos. Los bots aceptan las condiciones automáticamente.</p> : fee?.freeEntries ? <p className="react-create-help">Los torneos están en modo gratuito para esta prueba. La elección queda guardada para cuando se activen los precios.</p> : organizerExempt ? <p className="react-create-help">Tu cuenta está exenta del costo de creación. Los participantes tampoco pagan inscripción.</p> : fields.payerMode==='ORGANIZER' ? <p className="react-create-help">El organizador paga {money(tournamentCreationCostCents(capacity))} según el tamaño del torneo. Los participantes no pagan inscripción.</p> : <p className="react-create-help">Cada participante paga {money(participantShareCents(capacity, fee?.standardAmountCents))}. Total: {money(participantShareCents(capacity, fee?.standardAmountCents)*capacity)} para cubrir el costo de creación, con un mínimo de {money(fee?.standardAmountCents ?? 50_000)} por persona.</p>}</div></details>
               <details open className="react-create-disclosure"><summary>05 · Fecha y horario</summary><div className="react-create-disclosure-body"><label><span>Día y hora de inicio <b className="react-create-required" aria-hidden="true">*</b></span><input type="datetime-local" required value={fields.startsLocal} onChange={(event) => { setStartsEdited(true); setField('startsLocal', event.target.value); }} disabled={Boolean(retryRequest)} /></label><p className="react-create-help">Zona detectada automáticamente: {zoneLabel(zone)} · {zone.replaceAll('_', ' ')}</p><p className="react-create-help">{schedulePreview}</p></div></details>
               {fields.prizeExpected && <details open className="react-create-disclosure"><summary>06 · Definir premio</summary><div className="react-create-disclosure-body"><p className="react-create-help">Indicá qué se gana y quién se encarga de entregarlo.</p><label>Nombre del premio<input maxLength={120} value={fields.prizeTitle} onChange={(event) => setField('prizeTitle', event.target.value)} placeholder="Una cena para dos" disabled={Boolean(retryRequest)} /></label><label>Quién lo entrega<input maxLength={120} value={fields.prizeHolder} onChange={(event) => setField('prizeHolder', event.target.value)} placeholder="Persona u organización" disabled={Boolean(retryRequest)} /></label><label>Foto del premio (opcional)<input ref={prizeInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPrizeFile(event.target.files?.[0] || null)} disabled={Boolean(retryRequest)} /></label><p className="react-create-help">La entrega es externa a ProveIt. Cambiar las condiciones exige que todos vuelvan a aceptarlas.</p></div></details>}
-              <section className="react-create-review"><p className="react-eyebrow">ANTES DE PUBLICAR</p><h3>{fields.name || 'Tu torneo'}</h3><p>{selectedFormatLabel} · {teamMode ? `${teamCount} equipos de ${teamSize} · ${capacity} jugadores` : `${capacity} participantes`} · {noJudge ? 'decide el organizador' : `${judges.length} jueces invitados`}</p><p>{schedulePreview}</p><p>{botTest ? 'Torneo de prueba gratuito.' : fee ? fee.freeEntries ? 'Crear y participar es gratis por ahora.' : organizerExempt ? 'Tu cuenta está exenta del costo de creación.' : fields.payerMode==='ORGANIZER' ? `El organizador paga ${money(tournamentCreationCostCents(capacity))}.` : `Cada participante paga ${money(participantShareCents(capacity, fee?.standardAmountCents))}.` : 'Consultando tarifa…'}</p><small>{botTest ? 'Esta prueba no suma PP ni entrega cofres.' : <>{fee?.freeEntries?'Los precios quedan preparados y el modo gratuito sigue activo.':'Los cobros se procesan con Mercado Pago.'} Los descuentos y pases se aplicarán al monto individual cuando estén disponibles.</>}</small></section>
+              <section className="react-create-review"><p className="react-eyebrow">ANTES DE PUBLICAR</p><h3>{fields.name || 'Tu torneo'}</h3><p>{selectedFormatLabel} · {teamMode ? teamCount + ' equipos · ' + capacity + ' jugadores' : `${capacity} participantes`} · {noJudge ? 'decide el organizador' : `${judges.length} jueces invitados`}</p><p>{schedulePreview}</p><p>{botTest ? 'Torneo de prueba gratuito.' : fee ? fee.freeEntries ? 'Crear y participar es gratis por ahora.' : organizerExempt ? 'Tu cuenta está exenta del costo de creación.' : fields.payerMode==='ORGANIZER' ? `El organizador paga ${money(tournamentCreationCostCents(capacity))}.` : `Cada participante paga ${money(participantShareCents(capacity, fee?.standardAmountCents))}.` : 'Consultando tarifa…'}</p><small>{botTest ? 'Esta prueba no suma PP ni entrega cofres.' : <>{fee?.freeEntries?'Los precios quedan preparados y el modo gratuito sigue activo.':'Los cobros se procesan con Mercado Pago.'} Los descuentos y pases se aplicarán al monto individual cuando estén disponibles.</>}</small></section>
             </aside>
           </div>
+          {teamMode && <details open className="react-create-disclosure react-create-team-editor">
+            <summary>Equipos</summary>
+            <div className="react-create-disclosure-body">
+              <label>Cantidad de equipos<select value={teamCount} disabled={Boolean(retryRequest)} onChange={(event) => changeTeamCount(event.target.value)}>
+                {Array.from({ length: capacity - 1 }, (_, index) => <option key={index + 2}>{index + 2}</option>)}
+              </select></label>
+              <p className="react-create-help">Distribuí los {capacity} cupos como quieras. Cada equipo necesita al menos un integrante.</p>
+              <div className="react-create-team-cards">{teamRoster.map((team, index) => <fieldset key={index} disabled={Boolean(retryRequest)}>
+                <legend>{team.name} · {team.members.length} {team.members.length === 1 ? 'integrante' : 'integrantes'}</legend>
+                <label>Nombre del equipo <input aria-label={'Nombre del equipo ' + (index + 1)} maxLength={40} value={teamNames[index] ?? team.name} onChange={(event) => {
+                  const name = event.target.value;
+                  setTeamNames((current) => Object.assign([...current], { [index]: name }));
+                }} /></label>
+                <label>Capitán (opcional)<select aria-label={'Capitán del equipo ' + (index + 1)} value={team.members.some(({id}) => id === teamCaptains[index]) ? teamCaptains[index] : ''} onChange={(event) => {
+                  const id = event.target.value;
+                  setTeamCaptains((current) => ({ ...current, [index]: id }));
+                }}>
+                  <option value="">Sin capitán</option>
+                  {team.members.map((person) => <option key={person.id} value={person.id}>{person.nickname}</option>)}
+                </select></label>
+                <label>Emblema de texto (opcional)<input maxLength={16} placeholder="Ej. NORTE" value={teamEmblems[index] || ''} onChange={(event) => {
+                  const emblem = event.target.value;
+                  setTeamEmblems((current) => ({ ...current, [index]: emblem }));
+                }} /></label>
+                <label>Foto o logo (opcional)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                  const file = event.target.files[0];
+                  setTeamFiles((current) => ({ ...current, [index]: file }));
+                }} /></label>
+                {teamFiles[index] && <TeamLogoPreview file={teamFiles[index]} />}
+                {team.members.length > 0 && <small>{team.members.map((person) => person.nickname).join(' · ')}</small>}
+              </fieldset>)}</div>
+              <div className="react-create-team-assignments">{selectedPeople.map((person) => <label key={person.id} className="react-create-team-member">
+                <ProfileAvatar profile={person} /><span>{person.nickname}</span>
+                <select aria-label={'Equipo de ' + person.nickname} value={teamAssignments[person.id] ?? ''} disabled={Boolean(retryRequest)} onChange={(event) => moveMember(person.id, event.target.value)}>
+                  <option value="">Sin equipo</option>
+                  {teamRoster.map((team, index) => <option key={index} value={index}>{team.name}</option>)}
+                </select>
+                <button type="button" onClick={() => toggleSelection('participant', person.id)} disabled={Boolean(retryRequest)} aria-label={'Quitar a ' + person.nickname}>×</button>
+              </label>)}</div>
+            </div>
+          </details>}
           <div className="react-create-format-row">
-            <CompetitionFormats selected={selectedFormat} count={competitionCount} teamMode={teamMode} teamSize={teamSize}
+            <CompetitionFormats selected={selectedFormat} count={competitionCount} teamMode={teamMode}
               locked={Boolean(retryRequest)} onSelect={(id) => { setSelectedFormat(id); setActiveSlot(null); }} />
-            <CompetitionFormatGuide selected={selectedFormat} count={competitionCount} teamMode={teamMode} teamSize={teamSize} />
+            <CompetitionFormatGuide selected={selectedFormat} count={competitionCount} teamMode={teamMode} />
           </div>
           <section className="react-create-bracket-section" aria-labelledby="react-create-pairing">
             <h3 id="react-create-pairing">{selectedFormat === 'FREE_FOR_ALL' ? 'Vista previa de la prueba' : selectedFormat === 'SWISS' ? 'Rondas del torneo' : 'Cruces del torneo'}</h3>

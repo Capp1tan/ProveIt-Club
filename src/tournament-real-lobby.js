@@ -1,3 +1,4 @@
+import {tournamentTeams} from '../shared/tournament-teams.ts';
 import {isTournamentTestBot} from '../shared/tournament-test-bots.ts';
 import {prizePhoto} from './tournament-prize.js';
 import {usesCompetition,competitionStart} from '../shared/competition.ts';
@@ -73,7 +74,7 @@ export function createRealLobby({ profilePreview, getUser, getConnection, getNow
     const judge=el('section','','rl-card');judge.append(el('small',t.arbitrationMode==='ORGANIZER'?'ARBITRAJE':'JUECES Y RESPONSABLES DEL PREMIO'));
     if(t.arbitrationMode==='ORGANIZER')judge.append(el('strong','Decide el organizador'),el('span','Condición aceptada al confirmar'));
     else t.judgeIds.forEach((id,i)=>{const line=el('div','','rl-judge');line.append(profilePreview.button(id,t.judgeNames[i]),el('small',statuses[total+i]==='ACCEPTED'?'Cargo aceptado':statuses[total+i]==='REJECTED'?'Cargo rechazado':'Aceptación pendiente'));judge.append(line);});
-    headerStats=top;const nav=document.querySelector('header.topbar .top-actions');if(nav)nav.before(top);else root.append(top);
+    headerStats=top;root.append(top);
     const hero=el('section','','rl-card rl-hero'),copy=el('div');
     copy.append(el('p',(t.winnerProfileId?'ENCUENTRO FINALIZADO':'FASE DE CONFIRMACIÓN')+' · '+t.name+' · '+t.activity,'rl-kicker'),el('h1',t.winnerProfileId?'Desafío completado':'Sala de espera y confirmación de asistencia'),el('p',t.winnerProfileId?'Revisá el resultado y la participación.':'Confirmá tu asistencia para preparar el encuentro.'));
     copy.querySelector('p:last-child').dataset.lobbyIntro='';
@@ -85,11 +86,13 @@ export function createRealLobby({ profilePreview, getUser, getConnection, getNow
     if(context!==t.id)previousStatuses.clear();
     animate(total?accepted/total:0,context!==t.id);context=t.id;
     if(t.entryFeeCents>0){const price=el('p',`Inscripción individual: ${money(t.entryFeeCents)}. Crear es gratis; tu lugar se confirma con el pago aprobado. Los jueces no pagan salvo que también compitan. Si hay una cancelación, contactá al administrador para revisar tu pago.`,'rl-entry-fee');root.append(price);if(t.entryPaymentStatuses?.includes('REVERSED'))root.append(el('p','Hay un pago de inscripción en revisión. El torneo no puede avanzar hasta resolverlo.','tournament-notice'));}
+    const teamsByPlayer=new Map(tournamentTeams(t.teams).flatMap(team=>team.memberIds.map(id=>[id,team])));
     const list=el('ul','','rl-roster');
     for(const p of people){
       const row=el('li','','rl-person');row.dataset.state=p.status;
       if(context===t.id && previousStatuses.has(p.id) && previousStatuses.get(p.id)!==p.status)row.classList.add('rl-state-changed');
       row.append(isTournamentTestBot(p.id) ? el('span',p.name,'participant-trigger') : profilePreview.button(p.id,p.name));
+      const team=teamsByPlayer.get(p.id);if(team)row.append(el('small',team.name+(team.captainId===p.id?' · Capitán':''),'rl-team-name'));
       const state=el('span',p.status==='ACCEPTED'?'✓ Confirmado':p.status==='REJECTED'?'No asiste':p.paymentReversed?'Pago en revisión':'Invitación pendiente','rl-state');state.dataset.state=p.status;row.append(state);list.append(row);
     }if(!list.childElementCount)list.append(el('li','Todavía no hay participantes.','field-help'));
     const user=getUser();

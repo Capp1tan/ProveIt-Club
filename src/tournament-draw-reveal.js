@@ -1,8 +1,8 @@
 import {competitionState} from '../shared/competition.ts';
 import './tournament-draw-reveal.css';
 
-export const FIRST_BOOM_SECONDS = 3.9;
-export const FINAL_BOOM_SECONDS = 9;
+export const FIRST_BOOM_SECONDS = 3.96;
+export const FINAL_BOOM_SECONDS = 8.90;
 const SHUFFLE_INTERVAL_SECONDS = 0.06;
 const STRUCTURE_BUILD_SECONDS = 2.15;
 const AUDIO_URL = '/audio/tournament-draw.mp3';
@@ -27,7 +27,8 @@ export function animateDraw(t, section, accountId){
   cancelDrawReveal();
 
   const slots=[...board.querySelectorAll('.draw-player')];
-  const names=[...board.querySelectorAll('[data-player-id] :is(.participant-name, .bracket-team-name)')];
+  const nameSelector=state.rosterDraw ? '.bracket-team-member-name' : ':is(.participant-name, .bracket-team-name)';
+  const names=[...board.querySelectorAll('[data-player-id] '+nameSelector)];
   const originalNames=names.map(node=>node.textContent);
   const paths=[...board.querySelectorAll('.bracket-connections path')];
   const contestants=[...new Set(originalNames)];
@@ -120,7 +121,7 @@ export function animateDraw(t, section, accountId){
       const finishAt=Number.isFinite(audio.duration)?Math.max(audio.duration,FINAL_BOOM_SECONDS+2.3):FINAL_BOOM_SECONDS+2.3;
       if(time>=finishAt){cleanup();return;}
     }else if(time>=FIRST_BOOM_SECONDS){
-      if(section.dataset.drawPhase!=='shuffle'){section.dataset.drawPhase='shuffle';status.textContent='Sorteando cruces';}
+      if(section.dataset.drawPhase!=='shuffle'){section.dataset.drawPhase='shuffle';status.textContent=state.rosterDraw?'Sorteando integrantes':'Sorteando cruces';}
       const step=Math.floor((time-FIRST_BOOM_SECONDS)/SHUFFLE_INTERVAL_SECONDS);
       if(step!==lastShuffle){lastShuffle=step;for(const name of names)name.dataset.rollingName=contestants[Math.floor(Math.random()*contestants.length)];}
     }
@@ -153,7 +154,7 @@ export function animateDraw(t, section, accountId){
   reduced.addEventListener('change',()=>{if(reduced.matches){markSeen();cleanup();}},{signal:listeners.signal});
   window.addEventListener('pagehide',cleanup,{signal:listeners.signal});
   activeReveal=cleanup;section.dataset.revealing='true';section.dataset.drawPhase='anticipation';
-  status.textContent='Sorteo de participantes';
+  status.textContent=state.rosterDraw?'Sorteo de integrantes':t.teams?'Sorteo de equipos':'Sorteo de participantes';
   structure(0);sizeOutlines();
   if(t.createdBySub===accountId)section.scrollIntoView({behavior:'smooth',block:'nearest'});
   const startDeadline=setTimeout(()=>{if(clockMode==='pending')silentClock();},2000);

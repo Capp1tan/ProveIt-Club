@@ -179,3 +179,13 @@ html[data-theme="light"] .react-create-stage:has(.react-create-setup) .react-cre
 .react-create-format-guide h3 { margin: 0 0 8px; font-size: 14px; }
 .react-create-format-guide p { margin: 0 0 8px; color: var(--site-muted); font-size: 12px; line-height: 1.55; }
 .react-create-format-guide p:last-child { margin: 0; }
+
+.react-create-team-editor { margin-top: 20px; }
+.react-create-team-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.react-create-team-cards fieldset { display: grid; gap: 9px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--site-line); border-radius: 10px; }
+.react-create-team-cards legend { max-width: 100%; padding-inline: 5px; font-weight: 700; overflow-wrap: anywhere; }
+.react-create-team-cards label { display: grid; gap: 4px; font-size: 12px; }
+.react-create-team-editor select { min-width: 0; max-width: 100%; padding: 8px; border: 1px solid var(--site-line); border-radius: 8px; background: var(--site-bg); color: var(--site-text); }
+.react-create-team-cards small { overflow-wrap: anywhere; color: var(--site-muted); }
+
+.react-create-team-logo { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; background: var(--site-panel); }

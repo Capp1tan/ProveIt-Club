@@ -71,3 +71,9 @@ header.topbar>.rl-overview .rl-live-badge:after{content:'';position:absolute;lef
 header.topbar>.rl-overview .rl-prize-with-photo{background:linear-gradient(#111827,#111827) padding-box,linear-gradient(120deg,#c89d4d,#5953a2 50%,#579df0) border-box}
 .rl-prize-with-photo small{color:#f6d99e}
 .rl-prize-with-photo strong{text-shadow:0 1px 4px #080c17,0 0 12px #080c17}
+
+.real-lobby > .rl-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.real-lobby > .rl-overview > .rl-card { min-width: 0; grid-column: auto; }
+.real-lobby .rl-person:has(.rl-team-name) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.rl-person .rl-team-name { grid-column: 1; overflow-wrap: anywhere; color: var(--site-muted); }
+.rl-person:has(.rl-team-name) .rl-state { grid-column: 2; grid-row: 1 / span 2; }

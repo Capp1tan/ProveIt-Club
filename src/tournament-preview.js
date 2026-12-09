@@ -74,6 +74,7 @@ export function renderTournamentPreview(root, {
     if (!player?.members?.length) return details;
     const team = document.createElement('div');
     team.className = 'bracket-team';
+    if (player.emblem) team.append(Object.assign(document.createElement('small'), { textContent: player.emblem, className: 'bracket-team-emblem' }));
     team.append(details, bracketTeamMembers(player.members));
     return team;
   };

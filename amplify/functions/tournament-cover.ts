@@ -3,6 +3,7 @@ import { GetCommand, DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'node:crypto';
+import { tournamentTeams } from '../../shared/tournament-teams';
 import { assertActiveTournament } from './lifecycle';
 const s3 = new S3Client({ requestChecksumCalculation: 'WHEN_REQUIRED' });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -31,6 +32,12 @@ export async function coverAction(db: DynamoDBDocumentClient, sub: string, args:
   }
   const t = (await db.send(new GetCommand({ TableName: process.env.TOURNAMENT_TABLE_NAME!, Key: { id: args.tournamentId }, ConsistentRead: true }))).Item;
   assertActiveTournament(t);
+  if (args.action === 'COMMUNITY_TEAM_IMAGE_URLS') {
+    const prefix = 'tournament-covers/' + t.createdBySub + '/' + t.id + '/';
+    const images = await Promise.all(tournamentTeams(t.teams).filter(team => team.imagePath?.startsWith(prefix))
+      .map(async team => [team.id, await getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: team.imagePath }), { expiresIn: 120 })]));
+    return { images: Object.fromEntries(images) };
+  }
   const imagePath=args.action==='COMMUNITY_PRIZE_IMAGE_URL'?t.prizeImagePath:t.coverPath;
   if (!imagePath || !imagePath.startsWith(`tournament-covers/${t.createdBySub}/${t.id}/`)) throw new Error('Este torneo no tiene portada.');
   return { url: await getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: imagePath }), { expiresIn: 120 }) };
