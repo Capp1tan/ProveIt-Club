@@ -62,8 +62,9 @@ export function connectBracket(canvas, links, animatedMatches = new Set()) {
     if (!canvas.isConnected || !canvas.offsetWidth) return;
     alignColumns();
     const base = canvas.getBoundingClientRect();
-    svg.setAttribute('width', String(Math.ceil(base.width)));
-    svg.setAttribute('height', String(Math.ceil(base.height)));
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.setAttribute('viewBox', '0 0 '+base.width+' '+base.height);
     for (const { path, trace, source, target, slot, sourceSlot } of paths) {
       const entry = cards.get(target)?.querySelector('[data-slot="' + slot + '"]')?.getBoundingClientRect();
       const exits = rowsOf(cards.get(source)).map((row) => row.getBoundingClientRect());

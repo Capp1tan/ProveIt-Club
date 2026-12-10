@@ -3,9 +3,10 @@ import './tournament-draw-reveal.css';
 
 export const FIRST_BOOM_SECONDS = 3.96;
 export const FINAL_BOOM_SECONDS = 8.90;
-const SHUFFLE_INTERVAL_SECONDS = 0.42;
+const SHUFFLE_INTERVAL_SECONDS = 0.34;
 const SHUFFLE_SETTLE_SECONDS = 0.45;
 const STRUCTURE_BUILD_SECONDS = 2.15;
+const PLAYBACK_RATE = 1.1;
 const AUDIO_URL = '/audio/tournament-draw.mp3';
 const seenDraws = new Set();
 let activeReveal;
@@ -15,11 +16,24 @@ const smooth = value => {const p=clamp(value);return p*p*(3-2*p);};
 
 export function cancelDrawReveal(){activeReveal?.();}
 
-function createIdentityShuffle(canvas, rosterDraw){
+function participantSources(canvas, rosterDraw){
   const selector=rosterDraw ? '.bracket-team-members li' : '.participant-trigger, .bracket-team-heading';
-  const sources=[...canvas.querySelectorAll(selector)].filter(source=>
-    source.closest('.draw-player[data-player-id]:not([data-advance-from])') && !source.closest('.club-bracket-standings')
+  return [...canvas.querySelectorAll(selector)].filter(source=>
+    source.closest('.draw-player[data-player-id]:not([data-advance-from])') &&
+    !source.closest('.club-bracket-standings, .draw-winner-round')
   );
+}
+
+function shuffledIndices(size){
+  const indices=Array.from({length:size},(_,index)=>index);
+  for(let index=size-1;index>0;index--){
+    const other=Math.floor(Math.random()*(index+1));
+    [indices[index],indices[other]]=[indices[other],indices[index]];
+  }
+  return indices;
+}
+
+function createIdentityShuffle(canvas, sources){
   const seen=new Set();
   const entries=[];
   const layer=document.createElement('div');
@@ -28,7 +42,7 @@ function createIdentityShuffle(canvas, rosterDraw){
   for(const source of sources){
     const name=source.querySelector('.participant-name, .bracket-team-name, .bracket-team-member-name');
     if(!name)continue;
-    const key=rosterDraw ? source : source.closest('.draw-player').dataset.playerId;
+    const key=source.matches('li') ? source : source.closest('.draw-player').dataset.playerId;
     if(seen.has(key))continue;
     seen.add(key);
     const identity=document.createElement('div');
@@ -41,6 +55,12 @@ function createIdentityShuffle(canvas, rosterDraw){
     entries.push({source,identity,position:null,animation:null});
   }
   if(entries.length<2)return null;
+  // A random cycle uses every slot once per beat and lets each identity visit every slot.
+  const order=shuffledIndices(entries.length);
+  const rank=Array.from({length:entries.length});
+  order.forEach((entry,index)=>{rank[entry]=index;});
+  const offsets=shuffledIndices(entries.length);
+  if(offsets[0]===0)[offsets[0],offsets[1]]=[offsets[1],offsets[0]];
   const sourcesToHide=sources.map(source=>source.matches('.bracket-team-heading') ? source.closest('.bracket-team') : source);
   for(const source of sourcesToHide)source.classList.add('draw-shuffle-source');
   canvas.append(layer);
@@ -62,23 +82,23 @@ function createIdentityShuffle(canvas, rosterDraw){
           if(identity.childElementCount>1)identity.firstChild.remove();
           identity.prepend(clone);
         }
-        // Rotate in small batches so a large bracket never sends avatars flying across the board.
-        const lastGroupStart=Math.max(0,entries.length-5);
-        const groupStart=entries.length%4===1 && index>=lastGroupStart ? lastGroupStart : Math.floor(index/4)*4;
-        const groupLength=Math.min(entries.length%4===1 && groupStart===lastGroupStart ? 5 : 4,entries.length-groupStart);
-        const destination=destinations[settle ? index : groupStart+(index-groupStart+step)%groupLength];
+        const offset=settle || step===0 ? 0 : offsets[(step-1)%offsets.length];
+        const destination=destinations[order[(rank[index]+offset)%order.length]];
         const previous=entry.position;
         entry.animation?.cancel();
         identity.style.transform=`translate(${destination.x}px,${destination.y}px)`;
         identity.style.width=destination.width+'px';
         identity.style.height=destination.height+'px';
         if(previous && (previous.x!==destination.x || previous.y!==destination.y)){
-          const sidestep=Math.abs(previous.x-destination.x)<20 ? Math.sign(destination.y-previous.y)*18 : 0;
+          const dx=destination.x-previous.x,dy=destination.y-previous.y;
+          const arc=Math.min(36,Math.hypot(dx,dy)*.22);
+          const bendX=Math.abs(dx)<24 ? (previous.x<canvas.offsetWidth/2 ? arc : -arc) : 0;
+          const bendY=Math.abs(dx)>=24 ? -arc : 0;
           entry.animation=identity.animate([
-            {transform:`translate(${previous.x}px,${previous.y}px)`},
-            {transform:`translate(${(previous.x+destination.x)/2+sidestep}px,${(previous.y+destination.y)/2}px)`},
+            {transform:`translate(${previous.x}px,${previous.y}px)`,opacity:1},
+            {transform:`translate(${previous.x+dx*.56+bendX}px,${previous.y+dy*.56+bendY}px) scale(.93)`,opacity:.82,offset:.52},
             {transform:identity.style.transform},
-          ],{duration:380,easing:'cubic-bezier(.25,.75,.25,1)'});
+          ],{duration:settle?345:270,easing:'cubic-bezier(.28,.65,.3,1)'});
         }
         entry.position=destination;
       });
@@ -108,14 +128,18 @@ export function animateDraw(t, section, accountId, {replay=false}={}){
   const slots=[...board.querySelectorAll('.draw-player')];
   const paths=[...board.querySelectorAll('.bracket-connections path')];
   const canvas=board.querySelector('.draw-canvas');
+  const sources=canvas ? participantSources(canvas,state.rosterDraw) : [];
+  const initialScroll={left:board.scrollLeft,top:board.scrollTop};
   let shuffle;
+  let cameraMotion;
   const outlines=[];
   const originalStatus=status.textContent;
   const listeners=new AbortController();
   const audio=new Audio(AUDIO_URL);
-  audio.volume=.65;
+  audio.volume=.52;
+  audio.playbackRate=PLAYBACK_RATE;
   audio.preload='auto';
-  let frame=0,ended=false,locked=false,marked=false,lastShuffle=-1,structureDone=false;
+  let frame=0,cameraFrame=0,ended=false,locked=false,marked=false,lastShuffle=-1,structureDone=false;
   let clockMode='pending',elapsed=0,clockStart=performance.now(),resumeAudio=false;
   const soundButton=document.createElement('button');
   soundButton.type='button';soundButton.className='format-choice draw-reveal-sound';soundButton.textContent='Activar audio';soundButton.hidden=true;
@@ -143,12 +167,47 @@ export function animateDraw(t, section, accountId, {replay=false}={}){
       outlines[i].setAttribute('height',Math.max(0,slots[i].clientHeight-1.5));
     }
   }
+
+  function frameBracket(entering){
+    if(!canvas || ended || locked)return;
+    const viewportHeight=window.visualViewport?.height || window.innerHeight;
+    const dialog=section.closest('dialog');
+    const topbar=dialog ? 0 : section.closest('.react-app')?.querySelector('.react-topbar')?.offsetHeight || 0;
+    const boardTop=board.getBoundingClientRect().top;
+    const headerHeight=boardTop-(dialog || section).getBoundingClientRect().top;
+    const availableHeight=Math.max(180,viewportHeight-topbar-headerHeight-(dialog ? 48 : 38));
+    canvas.style.removeProperty('zoom');
+    board.style.maxHeight=availableHeight+'px';
+    const styles=getComputedStyle(board);
+    const horizontalPadding=parseFloat(styles.paddingLeft)+parseFloat(styles.paddingRight);
+    const verticalPadding=parseFloat(styles.paddingTop)+parseFloat(styles.paddingBottom);
+    const zoom=Math.max(.32,Math.min(1,
+      (board.clientWidth-horizontalPadding-1)/canvas.offsetWidth,
+      Math.max(.44,(availableHeight-verticalPadding-1)/canvas.offsetHeight)
+    ));
+    canvas.style.zoom=String(zoom);
+    board.scrollTop=0;
+    if(board.scrollWidth>board.clientWidth && sources.length){
+      const boxes=sources.map(source=>source.getBoundingClientRect());
+      const center=(Math.min(...boxes.map(box=>box.left))+Math.max(...boxes.map(box=>box.right)))/2;
+      board.scrollLeft+=center-board.getBoundingClientRect().left-board.clientWidth/2;
+    }else board.scrollLeft=0;
+    if(entering){
+      cameraMotion=canvas.animate([{transform:'scale(.965)',opacity:.78},{transform:'none',opacity:1}],
+        {duration:300,easing:'cubic-bezier(.2,.75,.25,1)'});
+      if(!dialog && t.createdBySub===accountId){
+        const bounds=section.getBoundingClientRect();
+        const top=Math.max(topbar+12,(viewportHeight+topbar-bounds.height)/2);
+        window.scrollTo({top:window.scrollY+bounds.top-top,behavior:'smooth'});
+      }
+    }
+  }
   const observer=new ResizeObserver(sizeOutlines);
   for(const slot of slots)observer.observe(slot);
   const removal=new MutationObserver(()=>{if(!section.isConnected)cleanup();});
   removal.observe(document.body,{childList:true,subtree:true});
 
-  function seconds(){return clockMode==='audio'?audio.currentTime:clockMode==='silent'?elapsed+(performance.now()-clockStart)/1000:0;}
+  function seconds(){return clockMode==='audio'?audio.currentTime:clockMode==='silent'?elapsed+(performance.now()-clockStart)*PLAYBACK_RATE/1000:0;}
   function silentClock(){
     if(ended || clockMode==='silent')return;
     elapsed=clockMode==='audio'?audio.currentTime:seconds();clockStart=performance.now();clockMode='silent';
@@ -174,7 +233,7 @@ export function animateDraw(t, section, accountId, {replay=false}={}){
   }
   function cleanup(){
     if(ended)return;
-    ended=true;cancelAnimationFrame(frame);clearTimeout(startDeadline);
+    ended=true;cancelAnimationFrame(frame);cancelAnimationFrame(cameraFrame);clearTimeout(startDeadline);
     audio.pause();audio.removeAttribute('src');audio.load();listeners.abort();observer.disconnect();removal.disconnect();
     shuffle?.remove();
     for(const rect of outlines)rect.parentElement.remove();
@@ -182,6 +241,8 @@ export function animateDraw(t, section, accountId, {replay=false}={}){
     for(const path of paths){path.style.removeProperty('--draw-line-dash');path.style.removeProperty('--draw-line-opacity');}
     status.textContent=originalStatus;actions.remove();
     delete section.dataset.revealing;delete section.dataset.drawPhase;section.classList.remove('draw-reveal-paused');
+    cameraMotion?.cancel();canvas?.style.removeProperty('zoom');board.style.removeProperty('max-height');
+    board.scrollLeft=initialScroll.left;board.scrollTop=initialScroll.top;
     if(activeReveal===cleanup)activeReveal=undefined;
   }
   function tick(){
@@ -203,7 +264,7 @@ export function animateDraw(t, section, accountId, {replay=false}={}){
       if(section.dataset.drawPhase!=='shuffle'){
         section.dataset.drawPhase='shuffle';
         status.textContent=state.rosterDraw?'Sorteando integrantes':'Sorteando cruces';
-        if(canvas)shuffle=createIdentityShuffle(canvas,state.rosterDraw);
+        if(canvas)shuffle=createIdentityShuffle(canvas,sources);
       }
       const settle=time>=FINAL_BOOM_SECONDS-SHUFFLE_SETTLE_SECONDS;
       const step=settle ? Number.POSITIVE_INFINITY : Math.floor((time-FIRST_BOOM_SECONDS)/SHUFFLE_INTERVAL_SECONDS);
@@ -236,11 +297,15 @@ export function animateDraw(t, section, accountId, {replay=false}={}){
     }
   },{signal:listeners.signal});
   reduced.addEventListener('change',()=>{if(reduced.matches){markSeen();cleanup();}},{signal:listeners.signal});
+  window.addEventListener('resize',()=>{
+    cancelAnimationFrame(cameraFrame);
+    cameraFrame=requestAnimationFrame(()=>frameBracket(false));
+  },{signal:listeners.signal});
   window.addEventListener('pagehide',cleanup,{signal:listeners.signal});
   activeReveal=cleanup;section.dataset.revealing='true';section.dataset.drawPhase='anticipation';
   status.textContent=state.rosterDraw?'Sorteo de integrantes':t.teams?'Sorteo de equipos':'Sorteo de participantes';
   structure(0);sizeOutlines();
-  if(!replay && t.createdBySub===accountId)section.scrollIntoView({behavior:'smooth',block:'nearest'});
+  cameraFrame=requestAnimationFrame(()=>frameBracket(true));
   const startDeadline=setTimeout(()=>{if(clockMode==='pending')silentClock();},2000);
   void play();frame=requestAnimationFrame(tick);
 }

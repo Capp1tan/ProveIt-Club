@@ -30,6 +30,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb,var(--site-raised) 90%,var(--site-accent));
+  box-shadow: 0 2px 10px color-mix(in srgb,var(--site-bg) 60%,transparent);
   color: var(--site-text);
   font-size: 13px;
   font-weight: 650;
