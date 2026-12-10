@@ -365,7 +365,11 @@ export default function TournamentPage() {
               const publish = node('button', 'Publicar campeón', 'primary-button');
               const cancel = node('button', 'Deshacer selección', 'format-choice');
               publish.type = cancel.type = 'button';
-              publish.addEventListener('click', () => void chooseWinner(matchId, winnerProfileId, publish, true));
+              publish.addEventListener('click', async () => {
+                cancel.disabled = true;
+                try { await chooseWinner(matchId, winnerProfileId, publish, true); }
+                finally { cancel.disabled = false; }
+              });
               cancel.addEventListener('click', () => { resultActions.replaceChildren(); button.focus({ preventScroll: true }); });
               const slot = stage.querySelector('[data-match-id="bracket-champion"] [data-slot="0"]');
               if (slot) {
