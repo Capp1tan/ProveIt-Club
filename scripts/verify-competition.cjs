@@ -149,5 +149,27 @@ console.log(checks+' comprobaciones correctas: asistencia, reloj, permisos, sort
   }
   console.log('Suizo: rondas, emparejamientos, pases libres, arbitraje y podio automático verificados.');
 
+  const {undoMatchResult}=require('../amplify/functions/respond-invitation/result.ts');
+  const knockout=JSON.parse(deterministic({...t,format:'SINGLE_ELIMINATION'}));
+  const decidedAt=new Date(now).toISOString();
+  knockout.results={'w1-1':{winnerId:'a',decidedBySub:'org',decidedAt}};
+  row={...row,format:'SINGLE_ELIMINATION',teams:JSON.stringify(ids.map(id=>({id,name:id,memberIds:[id]}))),arbitrationMode:'ORGANIZER',status:'READY',winnerProfileId:undefined,draw:JSON.stringify(knockout)};
+  const undoDb={send:async command=>{
+    if(command.constructor.name==='GetCommand')return {Item:structuredClone(row)};
+    const values=command.input.ExpressionAttributeValues;
+    ok(values[':previous'],row.draw);
+    row={...row,draw:values[':next']};
+    return {Attributes:row};
+  }};
+  await assert.rejects(()=>undoMatchResult(undoDb,'other',row.id,'w1-1',decidedAt),/deshacer/);
+  await assert.rejects(()=>undoMatchResult(undoDb,'org',row.id,'w1-1','stale'),/deshacer/);
+  knockout.results['w2-1']={winnerId:'a',decidedBySub:'org',decidedAt};
+  row.draw=JSON.stringify(knockout);
+  await assert.rejects(()=>undoMatchResult(undoDb,'org',row.id,'w1-1',decidedAt),/depende/);
+  delete knockout.results['w2-1'];
+  row.draw=JSON.stringify(knockout);
+  ok(JSON.parse((await undoMatchResult(undoDb,'org',row.id,'w1-1',decidedAt)).draw).results,{});
+  console.log('Deshacer cruces: permiso, versión, dependencia y reversión verificados.');
+
  }finally{[process.env.TOURNAMENT_TABLE_NAME,process.env.PROFILE_TABLE_NAME]=savedEnv;}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,9 +1,20 @@
+export const teamColors = {
+  azul: '#668dff', turquesa: '#38bfb5', verde: '#72be69',
+  dorado: '#e5ad51', rosa: '#e477ae', rojo: '#eb746e', violeta: '#ac8cf8',
+} as const;
+
+export function teamColor(value: unknown) {
+  return typeof value === 'string' && Object.hasOwn(teamColors, value)
+    ? teamColors[value as keyof typeof teamColors] : undefined;
+}
+
 export type TournamentTeam = {
   id: string;
   name: string;
   memberIds: string[];
   captainId?: string;
   emblem?: string;
+  color?: string;
   imagePath?: string;
 };
 

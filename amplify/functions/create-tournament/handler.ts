@@ -12,7 +12,7 @@ import { initialRosterStatus, initialTournamentStatus, isTournamentTestBot, tour
 
 import {SWISS_MIN_COMPETITORS} from '../../../shared/tournament-swiss';
 
-import type {TournamentTeam} from '../../../shared/tournament-teams';
+import {teamColor,type TournamentTeam} from '../../../shared/tournament-teams';
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const formats = new Set(['DUEL', 'ROUND_ROBIN', 'SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION', 'SWISS', 'FREE_FOR_ALL']);
@@ -85,7 +85,7 @@ export const handler = async (event: { arguments: Arguments; identity?: { sub?: 
       if(captainId && !memberIds.includes(captainId))throw new Error('El capitán debe pertenecer a su equipo.');
       const emblem=text(team.emblem ?? '',0,16,'Emblema');
       const imagePath=await validateCover(team.imagePath,sub,args.tournamentId);
-      return {id:memberIds[0],name,memberIds,...(captainId?{captainId}:{}),...(emblem?{emblem}:{}),...(imagePath?{imagePath}:{})};
+      return {id:memberIds[0],name,memberIds,...(captainId?{captainId}:{}),...(emblem?{emblem}:{}),...(teamColor(team.color)?{color:team.color}:{}),...(imagePath?{imagePath}:{})};
     }));
     const teamMembers=teams.flatMap(team=>team.memberIds);
     if(new Set(teamMembers).size!==teamMembers.length || teamMembers.length!==participantIds.length || participantIds.some(id=>!teamMembers.includes(id)))throw new Error('Cada participante debe pertenecer a un solo equipo.');

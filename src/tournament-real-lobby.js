@@ -1,3 +1,4 @@
+import {captainBadge} from './bracket-person.js';
 import {tournamentTeams} from '../shared/tournament-teams.ts';
 import {isTournamentTestBot} from '../shared/tournament-test-bots.ts';
 import {prizePhoto} from './tournament-prize.js';
@@ -92,7 +93,7 @@ export function createRealLobby({ profilePreview, getUser, getConnection, getNow
       const row=el('li','','rl-person');row.dataset.state=p.status;
       if(context===t.id && previousStatuses.has(p.id) && previousStatuses.get(p.id)!==p.status)row.classList.add('rl-state-changed');
       row.append(isTournamentTestBot(p.id) ? el('span',p.name,'participant-trigger') : profilePreview.button(p.id,p.name));
-      const team=teamsByPlayer.get(p.id);if(team)row.append(el('small',team.name+(team.captainId===p.id?' · Capitán':''),'rl-team-name'));
+      const team=teamsByPlayer.get(p.id);if(team){const label=el('small',team.name,'rl-team-name');if(team.captainId===p.id)label.append(captainBadge());row.append(label);}
       const state=el('span',p.status==='ACCEPTED'?'✓ Confirmado':p.status==='REJECTED'?'No asiste':p.paymentReversed?'Pago en revisión':'Invitación pendiente','rl-state');state.dataset.state=p.status;row.append(state);list.append(row);
     }if(!list.childElementCount)list.append(el('li','Todavía no hay participantes.','field-help'));
     const user=getUser();

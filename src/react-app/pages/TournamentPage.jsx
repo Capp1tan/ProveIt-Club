@@ -6,7 +6,7 @@ import { communityAction } from '../../community-api.js';
 import {swissRoundCount} from '../../../shared/tournament-swiss';
 import {tournamentTeams as readTournamentTeams} from '../../../shared/tournament-teams';
 import {isBotTestTournament,isTournamentTestBot} from '../../../shared/tournament-test-bots';
-import { getClubTournament, registeredProfiles, pendingRoomInvitations, watchTournamentLobby, ensureClubTournamentDraw, recordClubDuelResult } from '../../tournaments-api.js';
+import { getClubTournament, registeredProfiles, pendingRoomInvitations, watchTournamentLobby, ensureClubTournamentDraw, recordClubDuelResult, tournamentCompetition } from '../../tournaments-api.js';
 import { loadBadges, badgeElements, initializeAccess } from '../../badges.js';
 import { createRealLobby } from '../../tournament-real-lobby.js';
 import { attendancePanel, drawAudit, animateDraw, animateWinner, cancelDrawReveal } from '../../tournament-competition.js';
@@ -324,7 +324,7 @@ export default function TournamentPage() {
           item.append(heading, bracketTeamMembers(team.memberIds.map(id => ({ ...competitor(id), captain: id === team.captainId }))));
           return item;
         };
-        const formatLabel = tournamentTeams.length ? (format?.name || t.format) + ' · ' + tournamentTeams.length + ' equipos · ' + t.participantIds.length + ' jugadores' : format?.name;
+        const formatLabel = tournamentTeams.length ? (t.format === 'DUEL' ? 'Duelo por equipos' : format?.name || t.format) + ' · ' + tournamentTeams.length + ' equipos · ' + t.participantIds.length + ' jugadores' : format?.name;
         heading.append(node('h2', t.name), node('p', [t.activity, formatLabel].filter(Boolean).join(' · '))); stage.append(heading);
         if (shared) {
           const how = node('section', '', 'react-shared-explainer');
@@ -352,14 +352,37 @@ export default function TournamentPage() {
             : t.format === 'DOUBLE_ELIMINATION'
               ? (parsed?.rounds.some((round) => round.matches.some((match) => match.id === 'gf-reset')) ? 'gf-reset' : 'gf')
               : null;
-          const chooseWinner = interactiveDecision && !shared ? async (matchId, winnerProfileId, button) => {
+          const teamAdvance = teamsById.size > 0 && (knockout || t.format === 'DUEL');
+          const resultActions = node('div', '', 'react-bracket-result-actions');
+          const chooseWinner = interactiveDecision && !shared ? async (matchId, winnerProfileId, button, publishFinal = false) => {
             if (matchSaving) return;
             const closesTournament = !byMatch || matchId === finalMatchId;
             const name = parsed.order.find((player) => player.id === winnerProfileId)?.name || 'este competidor';
             const closesSwiss = t.format === 'SWISS' && parsed.rounds.length >= swissRoundCount(parsed.order.length)
               && [...resolveBracket(parsed).values()].filter((match) => match.playable).length === 1;
             if (closesSwiss && !window.confirm('¿Guardar el último resultado y cerrar el torneo con la clasificación final?')) return;
-            if (closesTournament && !window.confirm(`¿Confirmar a ${name} como ganador del torneo?`)) return;
+            if (closesTournament && teamAdvance && !publishFinal) {
+              const publish = node('button', 'Publicar campeón', 'primary-button');
+              const cancel = node('button', 'Deshacer selección', 'format-choice');
+              publish.type = cancel.type = 'button';
+              publish.addEventListener('click', () => void chooseWinner(matchId, winnerProfileId, publish, true));
+              cancel.addEventListener('click', () => { resultActions.replaceChildren(); button.focus({ preventScroll: true }); });
+              const slot = stage.querySelector('[data-match-id="bracket-champion"] [data-slot="0"]');
+              if (slot) {
+                slot.textContent = name;
+                slot.dataset.pendingChampion = 'true';
+              }
+              cancel.addEventListener('click', () => {
+                if (slot) {
+                  slot.textContent = 'Por definir';
+                  delete slot.dataset.pendingChampion;
+                }
+              }, { once: true });
+              resultActions.replaceChildren(node('p', name + ' como campeón · pendiente de publicación'), publish, cancel);
+              publish.focus();
+              return;
+            }
+            if (closesTournament && !teamAdvance && !window.confirm(`¿Confirmar a ${name} como ganador del torneo?`)) return;
             matchSaving = true;
             button.disabled = true;
             try {
@@ -372,7 +395,27 @@ export default function TournamentPage() {
             } catch (cause) { setError(cause?.message || 'No pudimos guardar el resultado.'); }
             finally { matchSaving = false; button.disabled = false; }
           } : undefined;
-          if (parsed) { const board = drawBoard(parsed, { winnerId: pendingResultRepair ? null : t.winnerProfileId, statusText: shared ? (t.winnerProfileId ? 'Prueba finalizada' : tournamentIsLive(t) ? 'Prueba en curso' : 'Prueba preparada') : pendingResultRepair ? 'Resultado incompleto · continuá la llave' : hasManualDraw(t) && !t.winnerProfileId ? 'Cruces elegidos' : undefined, playerButton: teamButton, selfPlayer: (profileId) => (teamsById.get(profileId)?.memberIds || [profileId]).some((memberId) => owner(profiles.get(memberId)) === currentUser?.userId), onChooseWinner: chooseWinner, animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
+          if (parsed) { const board = drawBoard(parsed, { winnerId: pendingResultRepair ? null : t.winnerProfileId, statusText: shared ? (t.winnerProfileId ? 'Prueba finalizada' : tournamentIsLive(t) ? 'Prueba en curso' : 'Prueba preparada') : pendingResultRepair ? 'Resultado incompleto · continuá la llave' : hasManualDraw(t) && !t.winnerProfileId ? 'Cruces elegidos' : undefined, playerButton: teamButton, selfPlayer: (profileId) => (teamsById.get(profileId)?.memberIds || [profileId]).some((memberId) => owner(profiles.get(memberId)) === currentUser?.userId), onChooseWinner: chooseWinner, teamStyles: teamsById, draggableWinners: teamAdvance && Boolean(chooseWinner), animateMatchIds }); boardCleanup = board.cleanup; boardNode = board.section; stage.append(board.section); }
+          if (interactiveDecision && teamAdvance) {
+            const latest = Object.entries(parsed.results || {}).reverse().find(([, result]) => result.decidedBySub === currentUser.userId);
+            if (latest) {
+              const [matchId, result] = latest;
+              const undo = node('button', 'Deshacer último avance', 'format-choice');
+              undo.type = 'button';
+              undo.addEventListener('click', async () => {
+                if (matchSaving) return;
+                matchSaving = true;
+                undo.disabled = true;
+                try {
+                  await tournamentCompetition(t.id, 'UNDO_MATCH', { fromProfileId: matchId, reason: result.decidedAt });
+                  await refresh(true);
+                } catch (cause) { setError(cause.message); }
+                finally { matchSaving = false; undo.disabled = false; }
+              });
+              stage.append(undo);
+            }
+            stage.append(resultActions);
+          }
           if (shared && decision) stage.append(decision);
           if (lobby.childElementCount) container.append(lobby);
           container.append(stage);
@@ -388,7 +431,7 @@ export default function TournamentPage() {
           const preview = node('div', '', 'bracket-stage-preview'); preview.append(node('h3', shared ? 'Prueba por preparar' : hasManualDraw(t) ? 'Llave elegida' : 'Llave por sortear'));
           const model = node('div');
           const competitors = teamsById.size
-            ? tournamentTeams.map(({ id, name, memberIds, captainId, emblem }) => ({ id, name, emblem, members: memberIds.map(memberId => ({ ...competitor(memberId), captain: memberId === captainId })) }))
+            ? tournamentTeams.map(({ id, name, memberIds, captainId, emblem, color }) => ({ id, name, emblem, color, members: memberIds.map(memberId => ({ ...competitor(memberId), captain: memberId === captainId })) }))
             : t.participantIds.map(competitor);
           const manualOrder = competitionState(t).manualOrder;
           const ordered = manualOrder ? manualOrder.map(id => competitors.find(item => item.id === id)).filter(Boolean) : competitors;

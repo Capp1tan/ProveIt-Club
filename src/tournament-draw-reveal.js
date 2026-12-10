@@ -36,6 +36,7 @@ export function animateDraw(t, section, accountId){
   const originalStatus=status.textContent;
   const listeners=new AbortController();
   const audio=new Audio(AUDIO_URL);
+  audio.volume=.65;
   audio.preload='auto';
   let frame=0,ended=false,locked=false,marked=false,lastShuffle=-1,structureDone=false;
   let clockMode='pending',elapsed=0,clockStart=performance.now(),resumeAudio=false;

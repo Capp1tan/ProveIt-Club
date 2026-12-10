@@ -252,3 +252,34 @@
 .bracket-team-logo { width: 26px; height: 26px; flex: none; object-fit: contain; border-radius: 4px; }
 .bracket-team-emblem { max-width: 42%; color: var(--bracket-violet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
 .bracket-captain { flex: none; margin-inline-start: auto; font-size: 10px; }
+
+.bracket-captain {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  border: 1px solid #d3ad5b;
+  border-radius: 6px 6px 6px 2px;
+  background: #eecb7e;
+  color: #32240f;
+  font-size: 11px;
+  font-weight: 800;
+}
+.rl-team-name .bracket-captain { margin-inline-start: 6px; vertical-align: middle; }
+
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-player[style*="--team-accent"]:not([data-loser=true]) {
+  border-color: var(--team-accent);
+  background: color-mix(in srgb, var(--team-accent) 15%, var(--bracket-card));
+}
+
+.club-bracket [draggable=true], .club-bracket [draggable=true] .bracket-winner-button { cursor: grab; }
+.club-bracket [draggable=true]:active { cursor: grabbing; }
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match .draw-drop-target {
+  outline: 2px dashed var(--bracket-violet);
+  outline-offset: 2px;
+}
+
+.club-bracket:is(#tournamentDraw,.tournament-preview) .draw-board .draw-match [data-pending-champion=true] {
+  border-color: var(--bracket-gold);
+  color: var(--bracket-gold);
+}

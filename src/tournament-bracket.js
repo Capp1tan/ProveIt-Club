@@ -1,3 +1,4 @@
+import {teamColor} from '../shared/tournament-teams.ts';
 import { swissStandings, swissRoundCount } from '../shared/tournament-swiss.ts';
 import { resolveBracket } from '../shared/tournament-bracket.ts';
 import { connectBracket } from './bracket-lines.js';
@@ -14,7 +15,7 @@ const element = (tag, text = '', className = '') => {
 
 export function drawBoard(draw, {
   winnerId, playerButton, selfPlayer, preview = false, onChooseWinner,
-  statusText, animateMatchIds = new Set(),
+  statusText, teamStyles, draggableWinners = false, compactByes = true, animateMatchIds = new Set(),
 } = {}) {
   const section = element('section', '', 'tournament-panel club-bracket' + (preview ? ' tournament-preview' : ''));
   if (!preview) section.id = 'tournamentDraw';
@@ -24,10 +25,10 @@ export function drawBoard(draw, {
   const status = element('h2', shared ? (preview ? 'Vista previa de la prueba' : statusText || 'Prueba compartida') : preview ? (draw.format === 'SWISS' ? 'Vista previa de la primera ronda' : 'Vista previa de la llave') : statusText || (winnerId ? 'Torneo finalizado' : 'Cruces sorteados'), 'bracket-reveal-status');
   status.setAttribute('aria-live', 'polite');
   header.append(status);
-  if (onChooseWinner && !shared) header.append(element('p', 'Tocá la tarjeta del ganador para registrar el resultado.', 'bracket-organizer-hint'));
+  if (onChooseWinner && !shared) header.append(element('p', draggableWinners ? 'Arrastrá al equipo ganador a la próxima casilla. Con teclado, activá su tarjeta.' : 'Tocá la tarjeta del ganador para registrar el resultado.', 'bracket-organizer-hint'));
   section.append(header);
 
-  const players = new Map(draw.order.map((player) => [player.id, player]));
+  const players = new Map(draw.order.map((player) => [player.id, { ...player, color: teamStyles?.get(player.id)?.color || player.color }]));
   const board = element('div', '', 'draw-board');
   board.dataset.format = draw.format;
   board.setAttribute('role', 'region');
@@ -35,6 +36,10 @@ export function drawBoard(draw, {
   board.tabIndex = 0;
   const tree = ['DUEL', 'SINGLE_ELIMINATION'].includes(draw.format);
   const double = draw.format === 'DOUBLE_ELIMINATION';
+  if (compactByes && draw.format === 'SINGLE_ELIMINATION') {
+    const byeCount = draw.rounds[0]?.matches.filter(match => Boolean(match.left) !== Boolean(match.right)).length || 0;
+    if (byeCount) section.append(element('p', byeCount + ' competidores pasan directo a la siguiente ronda.', 'bracket-route-guide'));
+  }
   const swiss = draw.format === 'SWISS';
   const league = draw.format === 'ROUND_ROBIN';
   const canvas = element('div', '', 'draw-canvas');
@@ -75,6 +80,7 @@ export function drawBoard(draw, {
     const row = element('div', '', 'draw-player');
     row.dataset.slot = String(index);
     if (slot?.source) {
+      if (slot.outcome === 'winner') row.dataset.advanceFrom = slot.source;
       const source = resolved.get(slot.source);
       const id = source?.[slot.outcome];
       const sourceSlot = id === source?.left ? 0 : 1;
@@ -99,6 +105,8 @@ export function drawBoard(draw, {
       return row;
     }
 
+    const color = teamColor(player.color);
+    if (color) row.style.setProperty('--team-accent', color);
     row.dataset.playerLabel = player.name;
     row.title = player.name;
     row.dataset.playerId = player.id;
@@ -137,6 +145,39 @@ export function drawBoard(draw, {
     control.addEventListener('click', () => onChooseWinner(match.id, id, control));
     row.classList.add('draw-player-selectable');
     row.append(control);
+    if (draggableWinners) {
+      row.draggable = true;
+      row.addEventListener('dragstart', event => {
+        drag = { matchId: match.id, id, control };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', name);
+        board.querySelectorAll('[data-advance-from]').forEach(target => {
+          target.classList.toggle('draw-drop-target', target.dataset.advanceFrom === match.id);
+        });
+      });
+      row.addEventListener('dragend', clearDrag);
+    }
+  }
+
+  let drag;
+  function clearDrag() {
+    drag = undefined;
+    board.querySelectorAll('.draw-drop-target').forEach(target => target.classList.remove('draw-drop-target'));
+  }
+  if (draggableWinners) {
+    board.addEventListener('dragover', event => {
+      if (drag && event.target.closest('[data-advance-from]')?.dataset.advanceFrom === drag.matchId) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+      }
+    });
+    board.addEventListener('drop', event => {
+      if (!drag || event.target.closest('[data-advance-from]')?.dataset.advanceFrom !== drag.matchId) return;
+      event.preventDefault();
+      const selected = drag;
+      clearDrag();
+      void onChooseWinner(selected.matchId, selected.id, selected.control);
+    });
   }
 
   let upper = 0, lower = 0, finalColumn = 0;
@@ -147,7 +188,8 @@ export function drawBoard(draw, {
       column.dataset.bracketLane = lane;
       column.style.gridColumn = String(lane === 'upper' ? ++upper : lane === 'lower' ? ++lower : ++finalColumn);
     }
-    const title = tree && draw.format === 'SINGLE_ELIMINATION' && round.matches.length === 4 ? 'Cuartos de final'
+    const preliminary = compactByes && draw.format === 'SINGLE_ELIMINATION' && roundIndex === 0 && round.matches.some(match => !match.left || !match.right);
+    const title = preliminary ? 'Preliminares' : tree && draw.format === 'SINGLE_ELIMINATION' && round.matches.length === 4 ? 'Cuartos de final'
       : tree && draw.format === 'SINGLE_ELIMINATION' && round.matches.length === 2 ? 'Semifinales'
       : round.name;
     if (double && round.group !== 'Final') column.append(element('small', round.group, 'bracket-lane-label'));
@@ -156,6 +198,7 @@ export function drawBoard(draw, {
     column.append(matches);
 
     for (const [matchIndex, match] of round.matches.entries()) {
+      if (compactByes && draw.format === 'SINGLE_ELIMINATION' && roundIndex === 0 && (!match.left || !match.right)) continue;
       const card = element('article', '', 'draw-match');
       card.dataset.matchId = match.id;
       card.setAttribute('aria-label', 'Encuentro ' + match.id);
@@ -173,7 +216,7 @@ export function drawBoard(draw, {
             : -1;
           const priorMatch = priorRound?.matches[inheritedIndex];
           const inherited = priorMatch && (!priorMatch.left || !priorMatch.right) && slotIdentity(priorMatch.left || priorMatch.right);
-          const autoAdvance = inherited && inherited === slotIdentity(original);
+          const autoAdvance = inherited && inherited === slotIdentity(original) && !(compactByes && draw.format === 'SINGLE_ELIMINATION' && roundIndex === 1);
           const slot = autoAdvance ? { source: priorMatch.id, outcome: 'winner' } : original;
           card.append(slotNode(slot, match.id, index));
         }
@@ -218,6 +261,7 @@ export function drawBoard(draw, {
     card.dataset.matchId = 'bracket-champion';
     const result = winner ? slotNode(winner, card.dataset.matchId, 0) : element('div', 'Por definir', 'draw-player draw-placeholder');
     result.dataset.slot = '0';
+    result.dataset.advanceFrom = lastMatch.id;
     if (winner) {
       result.classList.add('bracket-champion');
       const check = element('span', '✓', 'bracket-win-mark');

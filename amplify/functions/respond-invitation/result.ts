@@ -127,3 +127,39 @@ export async function recordDuelResult(db: DynamoDBDocumentClient, sub: string, 
     throw new Error('El estado del duelo cambió. Actualizá antes de continuar.');
   }
 }
+
+export async function undoMatchResult(db: DynamoDBDocumentClient, sub: string, tournamentId?: string, matchId?: string, decidedAt?: string) {
+  if (!tournamentId || !matchId || !decidedAt) throw new Error('Resultado inválido.');
+  const TableName=process.env.TOURNAMENT_TABLE_NAME!,Key={id:tournamentId};
+  const t=(await db.send(new GetCommand({TableName,Key,ConsistentRead:true}))).Item;
+  assertActiveTournament(t);
+  if (!t?.teams || !t.draw || t.status!=='READY' || t.winnerProfileId || !['SINGLE_ELIMINATION','DOUBLE_ELIMINATION'].includes(t.format)) throw new Error('Este resultado ya no se puede deshacer.');
+  const draw=JSON.parse(t.draw);
+  const decision=Object.hasOwn(draw.results || {},matchId)?draw.results[matchId]:null;
+  if (!decision || decision.decidedAt!==decidedAt || decision.decidedBySub!==sub) throw new Error('Solo podés deshacer el resultado que registraste.');
+  if(t.arbitrationMode==='ORGANIZER' && t.createdBySub!==sub)throw new Error('Solo el organizador puede modificar el resultado.');
+  if(t.arbitrationMode==='JUDGES'){
+    const judges=await Promise.all(t.judgeIds.map(async(id:string)=>(await db.send(new GetCommand({TableName:process.env.PROFILE_TABLE_NAME!,Key:{id},ConsistentRead:true}))).Item));
+    if(!judges.some((profile:any,index:number)=>profile?.owner?.split('::')[0]===sub && t.rosterStatuses[t.participantIds.length+index]==='ACCEPTED'))throw new Error('Solo un juez confirmado puede modificar el resultado.');
+  }
+  const dependent=new Set([matchId]);
+  for(const round of draw.rounds)for(const match of round.matches){
+    if(![match.left,match.right].some(slot=>dependent.has(slot?.source)))continue;
+    if(Object.hasOwn(draw.results,match.id))throw new Error('Deshacé primero el resultado que depende de este cruce.');
+    dependent.add(match.id);
+  }
+  delete draw.results[matchId];
+  const now=new Date().toISOString();
+  try{
+    return (await db.send(new UpdateCommand({TableName,Key,
+      UpdateExpression:'SET #draw=:next, updatedAt=:now',
+      ConditionExpression:'#draw=:previous AND #status=:ready AND attribute_not_exists(winnerProfileId) AND attribute_not_exists(deletedAt) AND membershipRevision=:revision',
+      ExpressionAttributeNames:{'#draw':'draw','#status':'status'},
+      ExpressionAttributeValues:{':next':JSON.stringify(draw),':previous':t.draw,':now':now,':ready':'READY',':revision':t.membershipRevision || 0},
+      ReturnValues:'ALL_NEW',
+    }))).Attributes;
+  }catch(error){
+    if((error as Error).name!=='ConditionalCheckFailedException')throw error;
+    throw new Error('La llave cambió. Actualizá y volvé a intentar.');
+  }
+}

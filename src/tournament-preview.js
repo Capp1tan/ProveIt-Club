@@ -91,7 +91,7 @@ export function renderTournamentPreview(root, {
       : 'Vista de ejemplo con los invitados seleccionados. Los cruces se sortearán en la etapa final.';
   }
 
-  const { section, cleanup } = drawBoard(draw, { preview: true, playerButton });
+  const { section, cleanup } = drawBoard(draw, { preview: true, playerButton, compactByes: !manual });
   root.replaceChildren(help, section);
   section.querySelector('.draw-board').scrollLeft = previousScroll;
   if (focusedIndex >= 0) root.querySelectorAll('[data-preview-competitor]')[focusedIndex]?.focus({ preventScroll: true });

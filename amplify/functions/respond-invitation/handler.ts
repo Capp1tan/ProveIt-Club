@@ -2,7 +2,7 @@ import {competitionAction} from './competition';
 // Respuesta y sorteo atómicos, con control de revisión para confirmaciones simultáneas.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
-import { recordDuelResult } from './result';
+import { recordDuelResult,undoMatchResult } from './result';
 import { prizeAction } from './prize';
 import { assertVerifiedPhone, assertActiveAccount, assertActiveTournament } from '../lifecycle';
 import {allEntriesPaid} from '../../../shared/tournament-room';
@@ -13,6 +13,7 @@ export const respond = async (event: { identity?: { sub?: string }; arguments: {
   const sub=event.identity?.sub;
   if(!sub)throw new Error('Iniciá sesión.');
   await assertActiveAccount(sub);
+  if(event.arguments.action==='UNDO_MATCH')return undoMatchResult(db,sub,event.arguments.tournamentId,event.arguments.fromProfileId,event.arguments.reason);
   if(event.arguments.action)return competitionAction(db,sub,event.arguments);
   if ('prizeTitle' in event.arguments || 'uploadContentType' in event.arguments) return prizeAction(db,sub,event.arguments);
   if (event.arguments.winnerProfileId) {

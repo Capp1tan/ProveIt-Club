@@ -20,6 +20,16 @@ export function bracketAvatar({ id, name, avatarPath }) {
   return avatar;
 }
 
+export function captainBadge() {
+  const badge = document.createElement('span');
+  badge.className = 'bracket-captain';
+  badge.textContent = 'C';
+  badge.title = 'Capitán';
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', 'Capitán');
+  return badge;
+}
+
 export function bracketTeamMembers(players) {
   const roster = document.createElement('ul');
   roster.className = 'bracket-team-members';
@@ -30,7 +40,7 @@ export function bracketTeamMembers(players) {
     nickname.className = 'bracket-team-member-name';
     nickname.title = player.name;
     member.append(bracketAvatar(player), nickname);
-    if (player.captain) member.append(Object.assign(document.createElement('small'), { textContent: 'Capitán', className: 'bracket-captain' }));
+    if (player.captain) member.append(captainBadge());
     roster.append(member);
   }
   return roster;
