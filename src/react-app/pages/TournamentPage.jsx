@@ -226,7 +226,8 @@ export default function TournamentPage() {
     const previewService = { button: peopleButton, setProfiles() {}, dismiss() {}, lock() {} };
     const realLobby = createRealLobby({ profilePreview: previewService, getUser: () => currentUser, getConnection: () => connected, onChanged: () => refresh(true) });
 
-    function cleanupDraw() { cancelDrawReveal(); boardCleanup?.(); boardCleanup = null; }
+    let closeDrawReplay;
+    function cleanupDraw() { closeDrawReplay?.(); cancelDrawReveal(); boardCleanup?.(); boardCleanup = null; }
     function closeChat() { cleanupChat?.(); cleanupChat = null; chatNode?.remove(); chatNode = null; chatRoomId = ''; }
 
     async function connect() {
@@ -321,6 +322,7 @@ export default function TournamentPage() {
         }
       }
       info.append(rules, conditions);
+      let replayOriginal;
       if (bracketFocus) {
         const stage = node('section', '', 'tournament-bracket-stage react-bracket-stage'), heading = node('header', '', 'bracket-stage-heading');
         if (Date.now() >= teamImagesUntil && tournamentTeams.some((team) => team.imagePath)) {
@@ -355,6 +357,31 @@ export default function TournamentPage() {
           item.append(heading, bracketTeamMembers(team.memberIds.map(id => ({ ...competitor(id), captain: id === team.captainId }))));
           return item;
         };
+        if (accessRef.current?.isCreator === true) {
+          replayOriginal = (original) => {
+            if (closeDrawReplay || !drawTools.isConnected) return;
+            const dialog = node('dialog', '', 'react-draw-replay');
+            dialog.setAttribute('aria-label', 'Repetición del sorteo original');
+            const close = node('button', 'Cerrar repetición', 'format-choice');
+            close.type = 'button';
+            const board = drawBoard(original, { playerButton: teamButton, teamStyles: teamsById, statusText: 'Sorteo original' });
+            board.section.id = 'tournamentDrawReplay';
+            board.section.classList.add('tournament-preview');
+            dialog.append(close, board.section);
+            closeDrawReplay = () => {
+              closeDrawReplay = undefined;
+              if (board.section.dataset.revealing) cancelDrawReveal();
+              board.cleanup();
+              if (dialog.open) dialog.close();
+              dialog.remove();
+            };
+            close.addEventListener('click', () => dialog.close());
+            dialog.addEventListener('close', () => { if (dialog.isConnected) closeDrawReplay?.(); }, { once: true });
+            drawTools.append(dialog);
+            dialog.showModal();
+            animateDraw(t, board.section, currentUser?.userId, { replay: true });
+          };
+        }
         heading.append(node('h2', t.name), node('p', [t.activity, formatName, teamSummary].filter(Boolean).join(' · ')), info);
         stage.append(heading);
         if (shared) {
@@ -477,7 +504,7 @@ export default function TournamentPage() {
         container.append(prizePanel(t, { canEdit: canEditPrize, onSaved: () => void refresh(true) }));
       }
       if (savedDraw && !shared) {
-        try { const audit = drawAudit(t); if (audit) drawTools.prepend(audit); } catch {}
+        try { const audit = drawAudit(t, { onReplay: replayOriginal }); if (audit) drawTools.prepend(audit); } catch {}
       }
       if (decision && !decision.isConnected) container.append(decision);
       const chestClaim = chestClaimPanel(t, viewerProfileId()); if (chestClaim) container.append(chestClaim);

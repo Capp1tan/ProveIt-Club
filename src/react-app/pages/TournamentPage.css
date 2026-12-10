@@ -59,6 +59,11 @@
 .react-draw-tools .community-form :is(select,input){width:100%;min-width:0}
 .react-draw-tools .community-form button{justify-self:start;grid-column:1/-1}
 .react-draw-tools [role=status]:empty{display:none}
+.draw-replay-trigger{margin:10px 0 4px}
+.react-draw-replay{box-sizing:border-box;width:min(1360px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:clamp(12px,2vw,22px);border:1px solid var(--site-line);border-radius:16px;background:var(--site-panel);color:var(--site-text);overscroll-behavior:contain}
+.react-draw-replay::backdrop{background:#090d17bb}
+.react-draw-replay>button{display:block;margin-inline-start:auto}
+.react-draw-replay .club-bracket{margin:12px 0 0}
 @media(max-width:650px){.react-draw-tools{flex-direction:column}.react-draw-tools>.draw-position-tools{margin-inline-start:0}.react-draw-tools .community-form{grid-template-columns:minmax(0,1fr)}}
 .react-tournament-content .react-tournament-chat{margin:24px 0;padding:20px;border:1px solid var(--site-line);border-radius:16px;background:var(--site-panel);color:var(--site-text)}
 .react-tournament-content .react-result-panel{margin-top:24px}

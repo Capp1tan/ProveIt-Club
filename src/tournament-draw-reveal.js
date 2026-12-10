@@ -91,16 +91,18 @@ function createIdentityShuffle(canvas, rosterDraw){
   };
 }
 
-export function animateDraw(t, section, accountId){
+export function animateDraw(t, section, accountId, {replay=false}={}){
   const state=competitionState(t);
-  if(!accountId || !state.drawnAt || t.winnerProfileId || t.status==='COMPLETED' || document.hidden || section.dataset.revealing)return;
+  if(!accountId || !state.drawnAt || document.hidden || section.dataset.revealing)return;
   const key='proveit:draw-viewed:'+accountId+':'+t.id+':'+state.drawnAt;
-  if(seenDraws.has(key))return;
-  try{if(localStorage.getItem(key))return;}catch{}
+  if(!replay){
+    if(t.winnerProfileId || t.status==='COMPLETED' || seenDraws.has(key))return;
+    try{if(localStorage.getItem(key))return;}catch{}
+  }
   const board=section.querySelector('.draw-board'),status=section.querySelector('.bracket-reveal-status');
   if(!board || !status)return;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  if(reduced.matches)return;
+  if(reduced.matches && !replay)return;
   cancelDrawReveal();
 
   const slots=[...board.querySelectorAll('.draw-player')];
@@ -167,7 +169,7 @@ export function animateDraw(t, section, accountId){
     }
   }
   function markSeen(){
-    if(marked || document.hidden || !section.isConnected)return;
+    if(replay || marked || document.hidden || !section.isConnected)return;
     marked=true;seenDraws.add(key);try{localStorage.setItem(key,'1');}catch{}
   }
   function cleanup(){
@@ -238,7 +240,7 @@ export function animateDraw(t, section, accountId){
   activeReveal=cleanup;section.dataset.revealing='true';section.dataset.drawPhase='anticipation';
   status.textContent=state.rosterDraw?'Sorteo de integrantes':t.teams?'Sorteo de equipos':'Sorteo de participantes';
   structure(0);sizeOutlines();
-  if(t.createdBySub===accountId)section.scrollIntoView({behavior:'smooth',block:'nearest'});
+  if(!replay && t.createdBySub===accountId)section.scrollIntoView({behavior:'smooth',block:'nearest'});
   const startDeadline=setTimeout(()=>{if(clockMode==='pending')silentClock();},2000);
   void play();frame=requestAnimationFrame(tick);
 }

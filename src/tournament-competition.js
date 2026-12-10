@@ -57,9 +57,14 @@ export function attendancePanel(t,{sub,profiles,onChanged,positionTools,now=Date
  if(root.childElementCount===0)return null;
  root.append(message);return root;
 }
-export function drawAudit(t){
+export function drawAudit(t,{onReplay}={}){
  if(!usesCompetition(t))return null;const s=competitionState(t);if(!s.originalDraw)return null;
  const root=el('details','','tournament-panel draw-audit');root.append(el('summary',hasManualDraw(t)?'Llave original y cambios de posiciones':'Sorteo original y cambios de posiciones'));
+ const original=JSON.parse(s.originalDraw);
+ if(onReplay && s.drawnAt && (!hasManualDraw(t) || s.rosterDraw)){
+  const replay=el('button','Volver a ver la animación','format-choice draw-replay-trigger');
+  replay.type='button';replay.addEventListener('click',()=>onReplay(original));root.append(replay);
+ }
  const names=Object.fromEntries(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{};for(const team of teams)names[team.id]=team.name;
  if(s.rosterDraw){
   const display=new Map(t.participantIds.map((id,i)=>[id,t.participantNames[i]]));
@@ -71,7 +76,7 @@ export function drawAudit(t){
    card.append(el('strong',team.name),el('p','Antes: '+before.memberIds.map(id=>display.get(id) || id).join(' · ')),el('p','Después: '+team.memberIds.map(id=>display.get(id) || id).join(' · ')));root.append(card);
   }
  }
- const original=JSON.parse(s.originalDraw),list=el('ol');original.order.forEach(p=>list.append(el('li',p.name)));root.append(el('h3',hasManualDraw(t)?'Orden elegido al crear el torneo':'Orden original del sorteo'),list);
+ const list=el('ol');original.order.forEach(p=>list.append(el('li',p.name)));root.append(el('h3',hasManualDraw(t)?'Orden elegido al crear el torneo':'Orden original del sorteo'),list);
  // Los encuentros originales muestran contra quién había tocado jugar.
  for(const round of original.rounds){for(const m of round.matches){const a=m.left?.playerId,b=m.right?.playerId;if(a || b)root.append(el('p',round.name+': '+(names[a] || 'Pase libre')+' vs '+(names[b] || 'Pase libre')));}}
  if(!s.changes?.length)root.append(el('p','El organizador no cambió ninguna posición.'));

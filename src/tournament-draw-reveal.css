@@ -1,6 +1,6 @@
-#tournamentDraw[data-draw-phase] { isolation: isolate; }
-#tournamentDraw .draw-slot-outline { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:2; }
-#tournamentDraw .draw-slot-outline rect {
+:is(#tournamentDraw,#tournamentDrawReplay)[data-draw-phase] { isolation: isolate; }
+:is(#tournamentDraw,#tournamentDrawReplay) .draw-slot-outline { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:2; }
+:is(#tournamentDraw,#tournamentDrawReplay) .draw-slot-outline rect {
   fill:none;
   stroke:color-mix(in srgb,var(--site-accent) 65%,var(--site-line));
   stroke-width:1.2;
@@ -8,14 +8,14 @@
   stroke-dashoffset:var(--draw-outline,1);
   vector-effect:non-scaling-stroke;
 }
-#tournamentDraw:is([data-draw-phase=anticipation],[data-draw-phase=shuffle]) .draw-player {
+:is(#tournamentDraw,#tournamentDrawReplay):is([data-draw-phase=anticipation],[data-draw-phase=shuffle]) .draw-player {
   opacity: var(--draw-slot-opacity,0);
   border-color: transparent;
   background: color-mix(in srgb,var(--site-raised) calc(var(--draw-slot-fill,0) * 100%),transparent);
   transition: none;
 }
-#tournamentDraw[data-draw-phase=anticipation] .draw-player > :not(.draw-slot-outline) { visibility: hidden; }
-#tournamentDraw[data-draw-phase=shuffle] :is(.draw-shuffle-source,.draw-self) { visibility: hidden; }
+:is(#tournamentDraw,#tournamentDrawReplay)[data-draw-phase=anticipation] .draw-player > :not(.draw-slot-outline) { visibility: hidden; }
+:is(#tournamentDraw,#tournamentDrawReplay)[data-draw-phase=shuffle] :is(.draw-shuffle-source,.draw-self) { visibility: hidden; }
 .draw-shuffle-layer {
   position: absolute;
   inset: 0;
@@ -36,19 +36,19 @@
   overflow-wrap: anywhere;
 }
 .draw-shuffle-identity .bracket-avatar { flex: none; }
-#tournamentDraw[data-revealing=true] .bracket-connections { visibility: visible; }
-#tournamentDraw:not([data-draw-phase=locked])[data-revealing=true] .bracket-connections path {
+:is(#tournamentDraw,#tournamentDrawReplay)[data-revealing=true] .bracket-connections { visibility: visible; }
+:is(#tournamentDraw,#tournamentDrawReplay):not([data-draw-phase=locked])[data-revealing=true] .bracket-connections path {
   stroke-dasharray: 1;
   stroke-dashoffset: var(--draw-line-dash,1);
   opacity: var(--draw-line-opacity,0);
 }
-#tournamentDraw[data-draw-phase=locked] .draw-player { animation: draw-lock-impact 520ms ease-out; }
-#tournamentDraw[data-draw-phase=locked] .draw-slot-outline { visibility: hidden; }
-#tournamentDraw .draw-self-slot { border-color: var(--site-accent); background: var(--site-tint); }
+:is(#tournamentDraw,#tournamentDrawReplay)[data-draw-phase=locked] .draw-player { animation: draw-lock-impact 520ms ease-out; }
+:is(#tournamentDraw,#tournamentDrawReplay)[data-draw-phase=locked] .draw-slot-outline { visibility: hidden; }
+:is(#tournamentDraw,#tournamentDrawReplay) .draw-self-slot { border-color: var(--site-accent); background: var(--site-tint); }
 .draw-reveal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .draw-reveal-sound { font-size: 12px; padding: 8px 12px; }
 .draw-reveal-sound[hidden] { display: none; }
-#tournamentDraw.draw-reveal-paused * { animation-play-state: paused !important; }
+:is(#tournamentDraw,#tournamentDrawReplay).draw-reveal-paused * { animation-play-state: paused !important; }
 @keyframes draw-lock-impact {
   from { box-shadow: 0 0 18px color-mix(in srgb,var(--site-accent) 38%,transparent); }
   to { box-shadow: none; }
