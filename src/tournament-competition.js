@@ -3,14 +3,21 @@ import {canDrawTeamMembers,tournamentTeams} from '../shared/tournament-teams.ts'
 import {allEntriesPaid} from '../shared/tournament-room.ts';
 import {tournamentCompetition} from './tournaments-api.js';
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
-export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
+export function attendancePanel(t,{sub,profiles,onChanged,positionTools,now=Date.now()}){
  if(!usesCompetition(t) || t.winnerProfileId)return null;
  if(!allEntriesPaid(t) || !t.rosterStatuses?.every(v=>v==='ACCEPTED'))return null;
  const shared=t.format==='FREE_FOR_ALL',teams=tournamentTeams(t.teams);
  const manual=hasManualDraw(t),s=competitionState(t),root=el('section','','competition-actions rl-card'),mine=t.participantIds.find(id=>profiles.get(id)?.owner?.split('::')[0]===sub),start=competitionStart(t);
  if(Number.isFinite(start) && now>=start)return null;
  const message=el('p','','field-help');message.setAttribute('role','status');
- async function act(action,values){root.dataset.competitionBusy='true';root.querySelectorAll('button').forEach(b=>b.disabled=true);message.textContent='Guardando…';try{await tournamentCompetition(t.id,action,values);document.activeElement?.blur();await onChanged();}catch(e){delete root.dataset.competitionBusy;message.textContent=e.message;root.querySelectorAll('button').forEach(b=>b.disabled=false);}}
+ async function act(action,values,context=root,feedback=message){
+  if(context.dataset.competitionBusy)return;
+  const buttons=[...context.querySelectorAll('button:not(:disabled)')];
+  context.dataset.competitionBusy='true';buttons.forEach(button=>button.disabled=true);feedback.textContent='Guardando…';
+  try{await tournamentCompetition(t.id,action,values);document.activeElement?.blur();await onChanged();}
+  catch(e){feedback.textContent=e.message;buttons.forEach(button=>button.disabled=false);}
+  finally{delete context.dataset.competitionBusy;}
+ }
  if(!t.draw){
   if(attendanceReady(t) && sub===t.createdBySub){
    const draw=el('button',shared?'Preparar prueba':manual?'Confirmar cruces elegidos':teams.length?'Sortear cruces entre equipos':'Sortear participantes','primary-button');
@@ -32,12 +39,19 @@ export function attendancePanel(t,{sub,profiles,onChanged,now=Date.now()}){
  const pending=pendingDrawApprovals(t,s);
  if(pending.length){root.append(el('p',s.rosterDraw?'Confirmá la distribución de equipos para iniciar el torneo.':'La llave fue modificada. Inicio detenido hasta que los afectados acepten su nueva posición.','tournament-notice'));if(mine && pending.includes(mine)){const accept=el('button',s.rosterDraw?'Acepto mi equipo':'Acepto la llave modificada','primary-button');accept.type='button';accept.addEventListener('click',()=>void act('ACCEPT_DRAW',{drawRevision:s.revision}));root.append(accept);}}
  if(t.draw && !shared && sub===t.createdBySub){
- const details=el('details'),summary=el('summary','Cambiar posiciones antes del inicio'),form=el('form','','community-form'),from=el('select'),to=el('select'),reason=el('input');
- let teams=[];try{teams=JSON.parse(t.teams || '[]');}catch{}
+ const details=el('details','','draw-position-tools'),summary=el('summary','Cambiar posiciones antes del inicio'),form=el('form','','community-form'),from=el('select'),to=el('select'),reason=el('input');
+ const feedback=el('p','','field-help');feedback.setAttribute('role','status');
  const competitors=teams.length?teams.map(team=>({id:team.id,name:team.name})):t.participantIds.map((id,i)=>({id,name:t.participantNames[i]}));
  for(const field of [from,to]){const none=el('option',teams.length?'Elegí un equipo':'Elegí un participante');none.value='';field.append(none);competitors.forEach(({id,name})=>{const o=el('option',name);o.value=id;field.append(o);});field.required=true;}
  for(const [label,field] of [[teams.length?'Equipo que se mueve':'Primera posición',from],[teams.length?'Intercambiar con el equipo':'Intercambiar con',to],['Motivo visible para todos',reason]]){const l=el('label',label);l.append(field);form.append(l);}reason.required=true;reason.minLength=5;reason.maxLength=250;
- const submit=el('button','Registrar intercambio','format-choice');submit.type='submit';form.append(submit);form.addEventListener('submit',e=>{e.preventDefault();if(from.value===to.value){message.textContent='Elegí dos personas distintas.';return;}if(!confirm('Este cambio quedará visible y detendrá el inicio hasta que los afectados acepten. ¿Continuar?'))return;void act('SWAP',{fromProfileId:from.value,toProfileId:to.value,reason:reason.value,drawRevision:s.revision});});details.append(summary,form);root.append(details);
+ const submit=el('button','Registrar intercambio','format-choice');submit.type='submit';form.append(submit,feedback);
+ form.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(from.value===to.value){feedback.textContent=teams.length?'Elegí dos equipos distintos.':'Elegí dos personas distintas.';return;}
+  if(!confirm('Este cambio quedará visible y detendrá el inicio hasta que los afectados acepten. ¿Continuar?'))return;
+  void act('SWAP',{fromProfileId:from.value,toProfileId:to.value,reason:reason.value,drawRevision:s.revision},details,feedback);
+ });
+ details.append(summary,form);(positionTools || root).append(details);
  }
  // Participants without pending approvals have no post-draw actions; omit the empty card.
  if(root.childElementCount===0)return null;

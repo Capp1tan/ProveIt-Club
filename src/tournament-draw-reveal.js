@@ -3,7 +3,8 @@ import './tournament-draw-reveal.css';
 
 export const FIRST_BOOM_SECONDS = 3.96;
 export const FINAL_BOOM_SECONDS = 8.90;
-const SHUFFLE_INTERVAL_SECONDS = 0.06;
+const SHUFFLE_INTERVAL_SECONDS = 0.42;
+const SHUFFLE_SETTLE_SECONDS = 0.45;
 const STRUCTURE_BUILD_SECONDS = 2.15;
 const AUDIO_URL = '/audio/tournament-draw.mp3';
 const seenDraws = new Set();
@@ -13,6 +14,82 @@ const clamp = value => Math.max(0, Math.min(1, value));
 const smooth = value => {const p=clamp(value);return p*p*(3-2*p);};
 
 export function cancelDrawReveal(){activeReveal?.();}
+
+function createIdentityShuffle(canvas, rosterDraw){
+  const selector=rosterDraw ? '.bracket-team-members li' : '.participant-trigger, .bracket-team-heading';
+  const sources=[...canvas.querySelectorAll(selector)].filter(source=>
+    source.closest('.draw-player[data-player-id]:not([data-advance-from])') && !source.closest('.club-bracket-standings')
+  );
+  const seen=new Set();
+  const entries=[];
+  const layer=document.createElement('div');
+  layer.className='draw-shuffle-layer';
+  layer.setAttribute('aria-hidden','true');
+  for(const source of sources){
+    const name=source.querySelector('.participant-name, .bracket-team-name, .bracket-team-member-name');
+    if(!name)continue;
+    const key=rosterDraw ? source : source.closest('.draw-player').dataset.playerId;
+    if(seen.has(key))continue;
+    seen.add(key);
+    const identity=document.createElement('div');
+    identity.className='draw-shuffle-identity';
+    const label=document.createElement('span');
+    label.className='draw-shuffle-name';
+    label.textContent=name.textContent;
+    identity.append(label);
+    layer.append(identity);
+    entries.push({source,identity,position:null,animation:null});
+  }
+  if(entries.length<2)return null;
+  const sourcesToHide=sources.map(source=>source.matches('.bracket-team-heading') ? source.closest('.bracket-team') : source);
+  for(const source of sourcesToHide)source.classList.add('draw-shuffle-source');
+  canvas.append(layer);
+  return {
+    move(step,settle){
+      const bounds=canvas.getBoundingClientRect();
+      const scaleX=bounds.width/canvas.offsetWidth || 1,scaleY=bounds.height/canvas.offsetHeight || 1;
+      const destinations=entries.map(({source})=>{
+        const rect=source.getBoundingClientRect();
+        return {x:(rect.left-bounds.left)/scaleX,y:(rect.top-bounds.top)/scaleY,width:rect.width/scaleX,height:rect.height/scaleY};
+      });
+      entries.forEach((entry,index)=>{
+        const {identity}=entry;
+        const currentVisual=entry.source.querySelector('.bracket-avatar, .bracket-team-logo, .bracket-team-emblem');
+        if(currentVisual && (identity.childElementCount===1
+          || ((currentVisual.matches('img') || currentVisual.querySelector('img')) && !identity.querySelector('img')))){
+          const clone=currentVisual.cloneNode(true);
+          clone.querySelectorAll('img').forEach(image=>{image.loading='eager';});
+          if(identity.childElementCount>1)identity.firstChild.remove();
+          identity.prepend(clone);
+        }
+        // Rotate in small batches so a large bracket never sends avatars flying across the board.
+        const lastGroupStart=Math.max(0,entries.length-5);
+        const groupStart=entries.length%4===1 && index>=lastGroupStart ? lastGroupStart : Math.floor(index/4)*4;
+        const groupLength=Math.min(entries.length%4===1 && groupStart===lastGroupStart ? 5 : 4,entries.length-groupStart);
+        const destination=destinations[settle ? index : groupStart+(index-groupStart+step)%groupLength];
+        const previous=entry.position;
+        entry.animation?.cancel();
+        identity.style.transform=`translate(${destination.x}px,${destination.y}px)`;
+        identity.style.width=destination.width+'px';
+        identity.style.height=destination.height+'px';
+        if(previous && (previous.x!==destination.x || previous.y!==destination.y)){
+          const sidestep=Math.abs(previous.x-destination.x)<20 ? Math.sign(destination.y-previous.y)*18 : 0;
+          entry.animation=identity.animate([
+            {transform:`translate(${previous.x}px,${previous.y}px)`},
+            {transform:`translate(${(previous.x+destination.x)/2+sidestep}px,${(previous.y+destination.y)/2}px)`},
+            {transform:identity.style.transform},
+          ],{duration:380,easing:'cubic-bezier(.25,.75,.25,1)'});
+        }
+        entry.position=destination;
+      });
+    },
+    remove(){
+      for(const entry of entries)entry.animation?.cancel();
+      layer.remove();
+      for(const source of sourcesToHide)source.classList.remove('draw-shuffle-source');
+    },
+  };
+}
 
 export function animateDraw(t, section, accountId){
   const state=competitionState(t);
@@ -27,11 +104,9 @@ export function animateDraw(t, section, accountId){
   cancelDrawReveal();
 
   const slots=[...board.querySelectorAll('.draw-player')];
-  const nameSelector=state.rosterDraw ? '.bracket-team-member-name' : ':is(.participant-name, .bracket-team-name)';
-  const names=[...board.querySelectorAll('[data-player-id] '+nameSelector)];
-  const originalNames=names.map(node=>node.textContent);
   const paths=[...board.querySelectorAll('.bracket-connections path')];
-  const contestants=[...new Set(originalNames)];
+  const canvas=board.querySelector('.draw-canvas');
+  let shuffle;
   const outlines=[];
   const originalStatus=status.textContent;
   const listeners=new AbortController();
@@ -99,7 +174,7 @@ export function animateDraw(t, section, accountId){
     if(ended)return;
     ended=true;cancelAnimationFrame(frame);clearTimeout(startDeadline);
     audio.pause();audio.removeAttribute('src');audio.load();listeners.abort();observer.disconnect();removal.disconnect();
-    for(const name of names)delete name.dataset.rollingName;
+    shuffle?.remove();
     for(const rect of outlines)rect.parentElement.remove();
     for(const slot of slots){for(const property of ['--draw-outline','--draw-slot-opacity','--draw-slot-fill'])slot.style.removeProperty(property);}
     for(const path of paths){path.style.removeProperty('--draw-line-dash');path.style.removeProperty('--draw-line-opacity');}
@@ -115,16 +190,22 @@ export function animateDraw(t, section, accountId){
     if(time>=FINAL_BOOM_SECONDS){
       if(!locked){
         locked=true;section.dataset.drawPhase='locked';
-        for(const name of names)delete name.dataset.rollingName;
+        shuffle?.remove();
+        shuffle=undefined;
         status.textContent=originalStatus;soundButton.hidden=true;
       }
       if(time>=FINAL_BOOM_SECONDS+.6)markSeen();
       const finishAt=Number.isFinite(audio.duration)?Math.max(audio.duration,FINAL_BOOM_SECONDS+2.3):FINAL_BOOM_SECONDS+2.3;
       if(time>=finishAt){cleanup();return;}
     }else if(time>=FIRST_BOOM_SECONDS){
-      if(section.dataset.drawPhase!=='shuffle'){section.dataset.drawPhase='shuffle';status.textContent=state.rosterDraw?'Sorteando integrantes':'Sorteando cruces';}
-      const step=Math.floor((time-FIRST_BOOM_SECONDS)/SHUFFLE_INTERVAL_SECONDS);
-      if(step!==lastShuffle){lastShuffle=step;for(const name of names)name.dataset.rollingName=contestants[Math.floor(Math.random()*contestants.length)];}
+      if(section.dataset.drawPhase!=='shuffle'){
+        section.dataset.drawPhase='shuffle';
+        status.textContent=state.rosterDraw?'Sorteando integrantes':'Sorteando cruces';
+        if(canvas)shuffle=createIdentityShuffle(canvas,state.rosterDraw);
+      }
+      const settle=time>=FINAL_BOOM_SECONDS-SHUFFLE_SETTLE_SECONDS;
+      const step=settle ? Number.POSITIVE_INFINITY : Math.floor((time-FIRST_BOOM_SECONDS)/SHUFFLE_INTERVAL_SECONDS);
+      if(step!==lastShuffle){lastShuffle=step;shuffle?.move(step,settle);}
     }
     frame=requestAnimationFrame(tick);
   }

@@ -17,7 +17,7 @@ import { judgePanel, judgeComments } from '../../judge-ui.js';
 import { prizePanel } from '../../tournament-prize.js';
 import { mountChat } from '../../chat-ui.js';
 import { deleteTournament } from '../../maintenance-api.js';
-import { formats, formatImage } from '../../tournament-formats.js';
+import { formats } from '../../tournament-formats.js';
 import { scheduleLabel } from '../../tournament-schedule.js';
 import { competitionStart, competitionState, hasManualDraw, usesCompetition } from '../../../shared/competition.ts';
 import { resolveBracket } from '../../../shared/tournament-bracket.ts';
@@ -39,8 +39,9 @@ function playerLink(id, name, profiles) {
   const avatar = bracketAvatar({ id, name, avatarPath: profile?.avatarPath });
   const identity = node('span', '', 'bracket-player-copy');
   const nameLine = node('span', '', 'participant-name-line'); nameLine.append(node('span', name, 'participant-name'));
-  const badges = badgeElements(owner(profile)); const verified = badges.querySelector('[data-code="VERIFIED"]'); if (verified) { nameLine.append(verified.cloneNode(true)); verified.remove(); }
-  identity.append(nameLine, badges);
+  const verified = badgeElements(owner(profile)).querySelector('[data-code="VERIFIED"]');
+  if (verified) nameLine.append(verified);
+  identity.append(nameLine);
   link.classList.add('bracket-player-entry');
   link.append(avatar, identity); return link;
 }
@@ -287,11 +288,41 @@ export default function TournamentPage() {
       hero.append(copy);
       if (t.coverPath) void import('../../tournament-cover.js').then(({ tournamentCoverUrl }) => tournamentCoverUrl(t.id)).then((url) => { if (url && hero.isConnected) { const image = node('img'); image.alt = `Portada de ${t.name}`; image.src = url; hero.prepend(image); } }).catch(() => {});
       const lobby = realLobby.render(t, { bracketFocus, invitations, invitationError });
-      const controls = attendancePanel(t, { sub: currentUser?.userId, profiles, onChanged: () => refresh(true) });
+      const drawTools = node('footer', '', 'react-draw-tools');
+      const controls = attendancePanel(t, { sub: currentUser?.userId, profiles, positionTools: drawTools, onChanged: () => refresh(true) });
       const decision = resultPanel(t, profiles, currentUser, () => void refresh(true));
+      const tournamentTeams = readTournamentTeams(t.teams);
+      const formatName = tournamentTeams.length && t.format === 'DUEL' ? 'Duelo por equipos' : format?.name || t.format;
+      const teamSummary = tournamentTeams.length ? `${tournamentTeams.length} equipos · ${t.participantIds.length} jugadores` : '';
+      const info = node('section', '', 'react-tournament-info');
+      const rules = node('div', '', 'react-tournament-rules');
+      rules.id = 'reglas-torneo';
+      rules.append(node('h3', 'Reglas y formato'));
+      if (!bracketFocus) rules.append(node('p', [formatName, teamSummary].filter(Boolean).join(' · ')));
+      if (format && formatName === format.name) rules.append(node('p', format.description));
+      rules.append(node('p', t.description || 'El organizador todavía no agregó reglas.', 'react-room-rules-text'));
+      const conditions = node('div', '', 'react-tournament-conditions');
+      conditions.append(node('h3', 'Condiciones del torneo'));
+      const judges = t.judgeNames?.filter(Boolean) || [];
+      const arbitration = t.judgeIds?.length
+        ? [judges.length ? `Jurado · ${judges.join(', ')}` : 'Jurado designado', t.termsVersion ? `Versión ${t.termsVersion}` : ''].filter(Boolean).join(' · ')
+        : 'El organizador registra el resultado.';
+      conditions.append(node('p', arbitration));
+      if (t.judgeIds?.some(id => t.participantIds.includes(id))) {
+        conditions.append(node('p', 'Un integrante del jurado también compite.', 'arbitration-warning'));
+      }
+      const canEditRules = currentUser?.userId === t.createdBySub || t.judgeIds?.some((judgeId, index) => owner(profiles.get(judgeId)) === currentUser?.userId && statuses[t.participantIds.length + index] === 'ACCEPTED');
+      if (canEditRules || t.judgeIds?.length) {
+        const panel = judgePanel(t, { canEditRules, inline: true, onChanged: () => refresh(true) });
+        if (panel.childElementCount) {
+          const actions = node('details');
+          actions.append(node('summary', t.judgeIds?.length ? 'Opciones del jurado' : 'Editar condiciones'), panel);
+          conditions.append(actions);
+        }
+      }
+      info.append(rules, conditions);
       if (bracketFocus) {
         const stage = node('section', '', 'tournament-bracket-stage react-bracket-stage'), heading = node('header', '', 'bracket-stage-heading');
-        const tournamentTeams = readTournamentTeams(t.teams);
         if (Date.now() >= teamImagesUntil && tournamentTeams.some((team) => team.imagePath)) {
           teamImagesUntil = Date.now() + 90_000;
           teamImages = communityAction('TEAM_IMAGE_URLS', { tournamentId: t.id }).then(({images}) => images).catch(() => {
@@ -324,8 +355,8 @@ export default function TournamentPage() {
           item.append(heading, bracketTeamMembers(team.memberIds.map(id => ({ ...competitor(id), captain: id === team.captainId }))));
           return item;
         };
-        const formatLabel = tournamentTeams.length ? (t.format === 'DUEL' ? 'Duelo por equipos' : format?.name || t.format) + ' · ' + tournamentTeams.length + ' equipos · ' + t.participantIds.length + ' jugadores' : format?.name;
-        heading.append(node('h2', t.name), node('p', [t.activity, formatLabel].filter(Boolean).join(' · '))); stage.append(heading);
+        heading.append(node('h2', t.name), node('p', [t.activity, formatName, teamSummary].filter(Boolean).join(' · ')), info);
+        stage.append(heading);
         if (shared) {
           const how = node('section', '', 'react-shared-explainer');
           how.append(
@@ -336,7 +367,6 @@ export default function TournamentPage() {
           );
           const rules = node('a', 'Ver reglas de la prueba ↓');
           rules.href = '#reglas-torneo';
-          rules.addEventListener('click', () => { const details = container.querySelector('#reglas-torneo'); if (details) details.open = true; });
           how.append(rules);
           stage.append(how);
         }
@@ -430,7 +460,7 @@ export default function TournamentPage() {
           }
           if (boardNode && winnerJustRecorded) animateWinner(boardNode, t.winnerProfileId);
           else if (boardNode && drawJustCreated && (competitionState(t).rosterDraw || (!shared && !hasManualDraw(t)))) void animateDraw(t, boardNode, currentUser?.userId);
-          if (controls) container.append(controls);
+          if (controls) stage.append(controls);
             } else {
           const preview = node('div', '', 'bracket-stage-preview'); preview.append(node('h3', shared ? 'Prueba por preparar' : hasManualDraw(t) ? 'Llave elegida' : 'Llave por sortear'));
           const model = node('div');
@@ -441,28 +471,22 @@ export default function TournamentPage() {
           const ordered = manualOrder ? manualOrder.map(id => competitors.find(item => item.id === id)).filter(Boolean) : competitors;
           const dispose = renderTournamentPreview(model, { format: t.format, count: competitors.length, players:ordered, awaitingDraw: !manualOrder, manual:Boolean(manualOrder) }); boardCleanup = dispose; preview.append(model); stage.append(preview); if (lobby.childElementCount) container.append(lobby); container.append(stage);
         }
-      } else { container.append(lobby); if (controls) container.append(controls); }
+      } else { container.append(lobby, info); if (controls) container.append(controls); }
       if (t.prizeTitle || t.prizeExpected === true) {
         const canEditPrize = t.arbitrationMode === 'ORGANIZER' ? currentUser?.userId === t.createdBySub : (t.judgeIds || []).some((judgeId, index) => ['ACCEPTED'].includes(statuses[t.participantIds.length + index]) && owner(profiles.get(judgeId)) === currentUser?.userId);
         container.append(prizePanel(t, { canEdit: canEditPrize, onSaved: () => void refresh(true) }));
       }
-      const info = node('details', '', 'tournament-panel react-tournament-info'); info.id = 'reglas-torneo'; info.append(node('summary', 'Reglas y formato'), node('h2', format?.name || t.format));
-      if (format && !savedDraw) { const diagram = node('div', '', 'format-preview'); diagram.innerHTML = formatImage(format.id); diagram.append(node('p', format.description)); info.append(diagram); }
-      const rules = node('p', t.description || 'El organizador todavía no agregó reglas.'); rules.style.whiteSpace = 'pre-wrap'; info.append(rules); container.append(info);
       if (savedDraw && !shared) {
-        try { const audit = drawAudit(t); if (audit) container.append(audit); } catch {}
+        try { const audit = drawAudit(t); if (audit) drawTools.prepend(audit); } catch {}
       }
       if (decision && !decision.isConnected) container.append(decision);
       const chestClaim = chestClaimPanel(t, viewerProfileId()); if (chestClaim) container.append(chestClaim);
       if (t.status === 'COMPLETED') container.append(judgeComments(t.id));
-      if (t.judgeIds?.length || currentUser?.userId === t.createdBySub) {
-        const canEditRules = currentUser?.userId === t.createdBySub || t.judgeIds?.some((judgeId, index) => owner(profiles.get(judgeId)) === currentUser?.userId && statuses[t.participantIds.length + index] === 'ACCEPTED');
-        const conditions = node('details', '', 'tournament-panel react-tournament-conditions'); conditions.append(node('summary', t.judgeIds?.length ? 'Jurado y condiciones' : 'Condiciones del torneo'), judgePanel(t, { canEditRules, onChanged: () => refresh(true) })); container.append(conditions);
-      }
       if (chatRoomId === t.id && chatNode) container.append(chatNode);
       if (accessRef.current?.isCreator || currentUser?.userId === t.createdBySub) {
         const remove = node('button', 'Eliminar torneo', 'danger-button'); remove.type = 'button'; remove.addEventListener('click', async () => { remove.disabled = true; try { if (await deleteTournament(t.id, { name: t.name })) navigateRef.current('/torneos', { replace: true }); else remove.disabled = false; } catch (cause) { setError(cause.message); remove.disabled = false; } }); container.append(remove);
       }
+      if (drawTools.childElementCount) container.append(drawTools);
       for (const control of container.querySelectorAll('[data-draw-schedule]')) control.disabled = Date.now() < Date.parse(t.startsAt);
       previousWinner = t.winnerProfileId || '';
       setPhase(t.winnerProfileId ? 'done' : t.draw ? (shared ? (renderedLive ? 'shared-live' : 'shared-ready') : 'ready') : 'waiting');

@@ -15,18 +15,27 @@
   transition: none;
 }
 #tournamentDraw[data-draw-phase=anticipation] .draw-player > :not(.draw-slot-outline) { visibility: hidden; }
-#tournamentDraw[data-draw-phase=shuffle] :is(.club-badges,.verified-icon,.draw-self) { visibility: hidden; }
-#tournamentDraw[data-draw-phase=shuffle] [data-rolling-name] { position: relative; color: transparent; }
-#tournamentDraw[data-draw-phase=shuffle] [data-rolling-name]::after {
-  content: attr(data-rolling-name);
+#tournamentDraw[data-draw-phase=shuffle] :is(.draw-shuffle-source,.draw-self) { visibility: hidden; }
+.draw-shuffle-layer {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  color: var(--site-text);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  animation: draw-roulette 140ms linear infinite;
+  z-index: 2;
+  pointer-events: none;
 }
+.draw-shuffle-identity {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--site-text);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.draw-shuffle-identity .bracket-avatar { flex: none; }
 #tournamentDraw[data-revealing=true] .bracket-connections { visibility: visible; }
 #tournamentDraw:not([data-draw-phase=locked])[data-revealing=true] .bracket-connections path {
   stroke-dasharray: 1;
@@ -40,7 +49,6 @@
 .draw-reveal-sound { font-size: 12px; padding: 8px 12px; }
 .draw-reveal-sound[hidden] { display: none; }
 #tournamentDraw.draw-reveal-paused * { animation-play-state: paused !important; }
-@keyframes draw-roulette { 0%,100% { opacity:.65; } 50% { opacity:1; } }
 @keyframes draw-lock-impact {
   from { box-shadow: 0 0 18px color-mix(in srgb,var(--site-accent) 38%,transparent); }
   to { box-shadow: none; }

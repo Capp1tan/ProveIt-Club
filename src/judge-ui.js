@@ -2,11 +2,12 @@ import {competitionHasBegun} from '../shared/competition.ts';
 import {communityAction} from './community-api.js';
 import '../community.css';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
-export function judgePanel(t,{canEditRules,onChanged}){
- const root=el('section','','tournament-panel');root.append(el('h2',t.judgeIds?.length?'Condiciones y reputación de jueces':'Condiciones del torneo'));
- if(t.judgeIds?.length)root.append(el('p','Condiciones versión '+(t.termsVersion || 0)+'. Cada juez acepta el cargo y confirma que entiende las reglas. Los cambios materiales requieren una nueva aceptación de todos.'));
+export function judgePanel(t,{canEditRules,onChanged,inline=false}){
+ const root=el('section','',inline?'tournament-judge-tools':'tournament-panel');
+ if(!inline)root.append(el('h2',t.judgeIds?.length?'Condiciones y reputación de jueces':'Condiciones del torneo'));
+ if(!inline && t.judgeIds?.length)root.append(el('p','Condiciones versión '+(t.termsVersion || 0)+'. Cada juez acepta el cargo y confirma que entiende las reglas. Los cambios materiales requieren una nueva aceptación de todos.'));
 
- if(t.judgeIds?.some(id=>t.participantIds.includes(id)))root.append(el('p','Un juez también compite. Su interés se declara a todos los integrantes.','arbitration-warning'));
+ if(!inline && t.judgeIds?.some(id=>t.participantIds.includes(id)))root.append(el('p','Un juez también compite. Su interés se declara a todos los integrantes.','arbitration-warning'));
 
  if(canEditRules && !t.winnerProfileId && !competitionHasBegun(t)){
   const form=el('form','','community-form'),rules=el('textarea'),submit=el('button','Actualizar y pedir nueva aceptación','social-button'),message=el('p','','community-notice');
