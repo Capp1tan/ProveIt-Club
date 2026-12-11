@@ -22,6 +22,12 @@ const firstRound = semifinals.matches.map((match, index) => ({
 const final = { ...finalRound.matches[0], column: 1, x: columns[1], rows: firstRound.map(({ rows }) => midpoint(rows)) };
 const cards = [...firstRound, final];
 const champion = { x: columns[2], y: midpoint(final.rows), height: 42 };
+const fireworks = [
+  { x: 469, y: 72, delay: 0, color: 'var(--demo-gold)', rotation: 10 },
+  { x: 551, y: 184, delay: 180, color: 'var(--demo-firework-violet)', rotation: 24 },
+  { x: 406, y: 185, delay: 350, color: 'var(--demo-firework-blue)', rotation: 0 },
+];
+const fireworkAngles = Array.from({ length: 10 }, (_, index) => index * 36);
 
 function connector(source, targetX) {
   const startX = source.x + cardWidth;
@@ -107,6 +113,15 @@ export default function HeroBracketDemo({ active, play, onFinish }) {
         </g>;
       })}
       {roundTitles.map((title, index) => <text className={`react-hero-bracket-round${index === beat.arrived ? ' is-current' : ''}`} key={title} x={columns[index]} y={25}>{title}</text>)}
+      {championName && fireworks.map(({ x, y, delay, color, rotation }) => (
+        <g className="react-hero-bracket-firework" key={x} transform={`translate(${x} ${y})`} style={{ '--firework-delay': `${delay}ms`, color }}>
+          {fireworkAngles.map((angle, index) => (
+            <g key={angle} transform={`rotate(${rotation + angle})`}>
+              <path d={index % 2 === 0 ? 'M3 0h9' : 'M3 0h5'} />
+            </g>
+          ))}
+        </g>
+      ))}
       {championName ? <g className="react-hero-bracket-champion">
         <rect x={champion.x} y={champion.y - champion.height / 2} width={cardWidth} height={champion.height} rx={9} />
         <path transform={`translate(${champion.x + 12} ${champion.y - 10})`} d="M5 1h12v6a6 6 0 0 1-12 0zm0 2H1v2a4 4 0 0 0 4 4m12-6h4v2a4 4 0 0 1-4 4m-6 4v6m-5 0h10" />

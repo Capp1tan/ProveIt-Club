@@ -18,26 +18,26 @@ const slides = [
   {
     bracket: true,
     alt: 'Llave de cuatro jugadores. Pana y Vera ganan sus semifinales y Pana gana la final.',
-    title: ['La cima', 'se gana.'],
+    title: ['La cima no es', 'para cualquiera.'],
     summary: 'Creá un torneo, desafiá a tus rivales y ganate tu lugar.',
   },
   {
     src: '/carousel/padel-1600.webp',
     alt: 'Amigos jugando pádel en una cancha techada.',
-    title: ['Hacé valer', 'tu juego.'],
-    summary: 'Jugá con tus virtudes y convertí lo que hacés bien en tu ventaja.',
+    title: ['Cada punto', 'te lo ganás.'],
+    summary: 'Armá tu dupla y llevá la rivalidad a la cancha.',
   },
   {
     src: '/carousel/shooter-1600.webp',
     alt: 'Una persona jugando un shooter desde su casa.',
-    title: ['Apuntá a', 'ser el mejor.'],
-    summary: 'Medite con nuevos rivales y subí un puesto a la vez.',
+    title: ['Hacé que cuente', 'cada ronda.'],
+    summary: 'Convocá a tu equipo y medite con nuevos rivales.',
   },
   {
     src: '/carousel/cartas-1600.webp',
     alt: 'Amigos jugando a las cartas junto a un mate.',
-    title: ['Competí', 'por algo.'],
-    summary: 'Elijan qué se llevan al ganar y jueguen por eso.',
+    title: ['Jugá tu', 'mejor mano.'],
+    summary: 'Elegí con tus amigos qué se lleva quien gane.',
   },
 ];
 const PHOTO_DURATION = 4_500;
@@ -68,29 +68,13 @@ export default function HomePage() {
   const [championAvatar, setChampionAvatar] = useState('');
   const [galleryPhotos, setGalleryPhotos] = useState([]);
   const [activeGalleryPhoto, setActiveGalleryPhoto] = useState(null);
-  const [paused, setPaused] = useState(false);
-  const [replay, setReplay] = useState(0);
   const [revealed, setRevealed] = useState(() => !document.documentElement.hasAttribute('data-app-loading'));
   const [visible, setVisible] = useState(() => !document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const clipActive = slide === 0;
   const currentSlide = slides[slide];
-  const canRotate = revealed && visible && !paused && (!reducedMotion || (clipActive && replay > 0));
-  const finishClip = useCallback(() => {
-    setSlide((current) => current === 0 ? 1 : current);
-    setReplay(0);
-  }, []);
-
-  const moveSlide = useCallback((direction) => {
-    setReplay(0);
-    setSlide((current) => (current + direction + slides.length) % slides.length);
-  }, []);
-
-  const replayClip = () => {
-    setReplay((value) => value + 1);
-    setSlide(0);
-    setPaused(false);
-  };
+  const canRotate = revealed && visible && !reducedMotion;
+  const finishClip = useCallback(() => setSlide((current) => current === 0 ? 1 : current), []);
 
   const activities = useMemo(() => homeActivity(rows), [rows]);
   const champion = useMemo(() => latestChampion(rows), [rows]);
@@ -172,9 +156,9 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!canRotate || clipActive) return undefined;
-    const timer = window.setTimeout(() => moveSlide(1), PHOTO_DURATION);
+    const timer = window.setTimeout(() => setSlide((current) => (current + 1) % slides.length), PHOTO_DURATION);
     return () => window.clearTimeout(timer);
-  }, [slide, clipActive, canRotate, moveSlide]);
+  }, [slide, clipActive, canRotate]);
 
   useEffect(() => {
     if (status !== 'signed-in') {
@@ -210,26 +194,14 @@ export default function HomePage() {
       <section className="react-hero" aria-label="Desafíos entre amigos">
         <div className="react-hero-images" aria-hidden="true">
           {slides.map((item, index) => item.bracket
-            ? <HeroBracketDemo key={clipActive ? `llave-${replay}` : 'llave-inactiva'} active={clipActive} play={clipActive && canRotate} onFinish={finishClip} />
+            ? <HeroBracketDemo key={clipActive ? 'llave-activa' : 'llave-inactiva'} active={clipActive} play={clipActive && canRotate} onFinish={finishClip} />
             : <img key={item.src} className={index === slide ? 'is-active' : ''} src={item.src} alt="" loading="lazy" />)}
         </div>
         <div className="react-hero-copy">
           <p className="react-eyebrow">PROVEIT CLUB · DESAFÍOS ENTRE AMIGOS</p>
           <h1 key={`title-${slide}`} className="react-hero-slide-copy">{currentSlide.title[0]}<br /><span>{currentSlide.title[1]}</span></h1>
           <p key={`summary-${slide}`} className="react-hero-summary react-hero-slide-copy">{currentSlide.summary}</p>
-          <div className="react-hero-actions">
-            <Link className="react-primary" to="/crear-torneo">Crear torneo <span aria-hidden="true">↗</span></Link>
-            <button className="react-secondary" type="button" onClick={replayClip}>Ver la llave</button>
-            {(!reducedMotion || (clipActive && replay > 0)) && (
-              <button className="react-hero-pause" type="button" onClick={() => setPaused((value) => !value)}>
-                {paused ? 'Reanudar carrusel' : 'Pausar carrusel'}
-              </button>
-            )}
-          </div>
-          <div className="react-hero-carousel-controls" role="group" aria-label="Diapositivas del carrusel">
-            <button type="button" aria-label="Anterior" onClick={() => moveSlide(-1)}>‹</button>
-            <button type="button" aria-label="Siguiente" onClick={() => moveSlide(1)}>›</button>
-          </div>
+          <Link className="react-primary" to="/crear-torneo">Crear torneo</Link>
         </div>
         <span className="react-sr-only" aria-live={canRotate ? 'off' : 'polite'}>{currentSlide.title.join(' ')} {currentSlide.alt}</span>
       </section>

@@ -3,7 +3,7 @@ body:has(.react-home) {
   --olympus-position: 36% center;
 }
 .react-home { width: 100%; }
-.react-hero { --hero-blend: #111521; position: relative; isolation: isolate; min-height: clamp(620px, 29vw, 740px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; margin-inline: calc(-1 * var(--home-gutter)); overflow: visible; border: 0; }
+.react-hero { position: relative; isolation: isolate; min-height: clamp(620px, 29vw, 740px); display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; margin-inline: calc(-1 * var(--home-gutter)); overflow: visible; border: 0; }
 .react-hero::after { content: none; }
 .react-hero-images { position: absolute; z-index: 0; inset: 0 calc(50% - 50cqw) 0 30%; width: auto; height: 100%; overflow: hidden; pointer-events: none; container-type: size; }
 .react-hero-images::after { content: none; }
@@ -17,18 +17,7 @@ body:has(.react-home) {
 .react-hero-summary { max-width: 410px; min-height: 2lh; margin: 0 0 22px; color: #e0e5f1; font-size: clamp(16px, 1.5vw, 20px); line-height: 1.6; }
 .react-hero-slide-copy { animation: hero-slide-copy 240ms ease-out both; }
 @keyframes hero-slide-copy { from { opacity: .55; transform: translateY(5px); } }
-.react-hero-copy .react-primary { pointer-events: auto; padding: 15px 22px; }
-.react-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.react-hero-actions button { cursor: pointer; }
-.react-hero-actions .react-primary { margin-top: 0; }
-.react-hero-actions .react-secondary { background: var(--hero-blend); font: inherit; font-size: 14px; }
-.react-hero-pause { background: transparent; border: 0; padding: 8px; color: var(--text); font: inherit; font-size: 13px; }
-.react-hero-pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.react-hero-carousel-controls { display: flex; gap: 6px; margin-top: 14px; }
-.react-hero-carousel-controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line, #71778d); border-radius: 50%; background: var(--hero-blend); color: inherit; cursor: pointer; font: inherit; font-size: 22px; line-height: 1; }
-.react-hero-carousel-controls button:hover { border-color: #8489ff; }
-.react-hero-carousel-controls button:focus-visible { outline: 2px solid #8489ff; outline-offset: 2px; }
+.react-hero-copy .react-primary { pointer-events: auto; margin-top: 0; padding: 15px 22px; }
 .react-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .react-community,.react-reasons,.react-sponsors { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
 .react-community { margin-top: 8px; margin-bottom: 54px; }
@@ -95,7 +84,6 @@ body:has(.react-home) {
 @media(max-width:760px) { .react-hero { min-height: 0; padding-bottom: 24px; } .react-hero-copy { grid-row: 1; width: calc(100% - 2 * var(--home-gutter)); padding-block: 48px 14px; } .react-hero-copy h1 { font-size: clamp(36px, 8vw, 49px); letter-spacing: -1.5px; } .react-hero-summary { font-size: 16px; min-height: 3lh; } .react-hero-images { position: relative; inset: auto; width: 100%; height: auto; aspect-ratio: 16/9; } .react-hero-images > img { object-position: center; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 58%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 58%, transparent 100%); mask-composite: intersect; } .react-community { margin-bottom: 42px; } .react-reasons { padding: 18px 0 40px; } .react-reasons-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 26px; } .react-leagues { grid-template-columns: 1fr; gap: 14px; margin-top: 22px; padding: 22px; } .react-league-teasers { grid-template-columns: repeat(2, 1fr); gap: 18px; } .react-league-teasers figure>span { max-width: 130px; } .react-sponsors { padding-bottom: 36px; } .react-sponsors>div { gap: clamp(10px, 4vw, 24px); } .react-sponsors figure { width: min(27vw, 200px); } .react-sponsors img { height: 140px; } }
 @media(hover:hover) and (pointer:fine) { .react-activity:hover .react-activity-track,.react-activity:focus-within .react-activity-track { animation-play-state: paused; } }
 @media(prefers-reduced-motion:reduce) { .react-hero-images > img { transition: none; } .react-activity-track { animation: none; } .react-activity ul[aria-hidden=true] { display: none; } }
-html[data-theme="light"] .react-hero { --hero-blend: #f4f5ef; }
 html[data-theme="light"] .react-hero-copy h1 { color: #0b1030; }
 html[data-theme="light"] .react-hero-summary { color: #29374e; }
 html[data-theme="light"] .react-home .react-eyebrow { color: #424d86; }
@@ -165,6 +153,8 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
 
 .react-hero-bracket {
   --demo-gold: #f0cf88;
+  --demo-firework-violet: #b4a2ff;
+  --demo-firework-blue: #88cde8;
   --demo-line: #777e90;
   --demo-loss-fill: #292d34;
   --demo-loss-stroke: #555c69;
@@ -175,7 +165,7 @@ html[data-theme="light"] .react-winner-gallery-caption p:not(.react-eyebrow),htm
   opacity: 0;
   transition: opacity 280ms ease-out;
 }
-html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line: #687489; --demo-loss-fill: #e1e3e7; --demo-loss-stroke: #8e97a5; }
+html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-firework-violet: #6a4abd; --demo-firework-blue: #287a9f; --demo-line: #687489; --demo-loss-fill: #e1e3e7; --demo-loss-stroke: #8e97a5; }
 .react-hero-bracket-board {
   display: block;
   width: min(95%, 960px);
@@ -223,6 +213,18 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line
 .react-hero-bracket-champion rect { fill: var(--site-panel); stroke: var(--demo-gold); }
 .react-hero-bracket-champion path { stroke: var(--demo-gold); stroke-width: 1.5; fill: none; }
 .react-hero-bracket-champion text { dominant-baseline: central; fill: var(--demo-gold); font-size: 15px; font-weight: 800; }
+.react-hero-bracket-firework path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  animation: hero-bracket-firework 820ms cubic-bezier(.17,.65,.35,1) var(--firework-delay) both;
+}
+@keyframes hero-bracket-firework {
+  0% { opacity: 0; transform: scale(.25); }
+  18% { opacity: 1; transform: translateX(6px); }
+  100% { opacity: 0; transform: translate(29px, 7px) scale(.55); }
+}
 .react-hero-bracket:not(.is-playing) svg * { animation-play-state: paused; }
 @keyframes hero-bracket-reveal { from { opacity: 0; transform: translateX(-7px); } }
 @keyframes hero-bracket-fade { from { opacity: 0; } }
@@ -242,5 +244,5 @@ html[data-theme="light"] .react-hero-bracket { --demo-gold: #80571a; --demo-line
   .react-hero-bracket, .react-hero-bracket-slot rect { transition: none; }
   .react-hero-slide-copy { animation: none; }
   .react-hero-bracket svg * { animation: none !important; }
-  .react-hero-bracket-spark { display: none; }
+  .react-hero-bracket-spark, .react-hero-bracket-firework { display: none; }
 }
