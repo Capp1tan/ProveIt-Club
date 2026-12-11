@@ -173,7 +173,7 @@ export default function LeaderboardPage() {
         <td><Link to={profilePath(row.profileId)}>{row.nickname}</Link></td>
         <td>{row.league || 'Sin liga'}</td><td>{row.division || '—'}</td>
         <td className="react-ladder-points">{formatPoints.format(row.pp)} PP</td>
-        <td>{row.nextMinimum ? `${formatPoints.format(row.nextMinimum)} PP` : row.league ? 'Rango máximo' : '25 PP para empezar'}</td>
+        <td>{row.nextMinimum ? `${formatPoints.format(row.nextMinimum)} PP` : row.league ? 'Rango máximo' : `${formatPoints.format(mapLeagues[0].prizeMinimum)} PP para empezar`}</td>
       </tr>)}</tbody></table></div>}
       <nav className="react-ladder-pagination" aria-label="Páginas de la ladder"><button type="button" className="react-secondary" disabled={busy || !stack.length} onClick={() => { const previous = [...stack]; const page = previous.pop() ?? null; void load(page, previous); }}>← Anterior</button><span>Página {stack.length + 1}</span><button type="button" className="react-secondary" disabled={busy || !cursor} onClick={() => void load(cursor, [...stack, currentCursor])}>Siguiente →</button></nav>
       <p className="react-ladder-footnote">La tabla sólo muestra perfiles públicos. Los PP no son dinero: se calculan con las reglas de ligas del club. Se muestran hasta 50 jugadores por página.</p>

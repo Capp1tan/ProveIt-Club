@@ -65,6 +65,7 @@ body:has(.react-ladder-map-layout.is-overview)::before {
   margin-inline: calc(50% - 50cqw);
 }
 .react-ladder-map {
+  --label-x: 8.1%;
   --map-rise: clamp(160px, 13cqw, 215px);
   --map-art-height: clamp(760px, 76cqw, 1940px);
   position: relative;

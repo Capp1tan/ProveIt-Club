@@ -9,6 +9,7 @@ import { avatarUrl } from '../../auth-client.js';
 import { viewClubProfile } from '../../community-api.js';
 import { loadWinnerGallery } from '../../community-gallery.js';
 import { leagueEmblem } from '../../league-emblems.js';
+import { ranks } from '../../../shared/league-ranks';
 import WinnerGallery from '../components/WinnerGallery.jsx';
 import HeroBracketDemo from '../components/HeroBracketDemo.jsx';
 import './OlympusBackdrop.css';
@@ -41,12 +42,12 @@ const slides = [
   },
 ];
 const PHOTO_DURATION = 4_500;
-const leagues = [
-  { name: 'Principiante', detail: 'Desde 25 PP · 3 divisiones', emblem: leagueEmblem(0) },
-  { name: 'Ascendente', detail: 'Desde 200 PP · 3 divisiones', emblem: leagueEmblem(1) },
-  { name: 'Maestro', detail: 'Desde 1.000 PP · 3 divisiones', emblem: leagueEmblem(2) },
-  { name: 'Élite', detail: 'Desde 6.000 PP · acceso muy difícil', emblem: leagueEmblem(3) },
-];
+const leaguePoints = new Intl.NumberFormat('es-AR', { minimumGroupingDigits: 1 });
+const leagues = ranks.filter(({ division }) => division === 'III').map(({ name, minimum, categoryIndex }) => ({
+  name,
+  detail: `Desde ${leaguePoints.format(minimum)} PP · ${categoryIndex === 3 ? 'acceso muy difícil' : '3 divisiones'}`,
+  emblem: leagueEmblem(categoryIndex),
+}));
 
 function Trophy() {
   return <span className="react-trophy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v7a4 4 0 0 1-8 0ZM8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4M12 14v6m-5 1h10" /></svg></span>;

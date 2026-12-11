@@ -1,8 +1,8 @@
 export const LEAGUE_EMBLEMS = [
-  '/leagues/principiante.png',
-  '/leagues/ascendente.png',
-  '/leagues/maestro.png',
-  '/leagues/elite.png',
+  '/leagues/principiante-olimpo.png',
+  '/leagues/ascendente-olimpo.png',
+  '/leagues/maestro-olimpo.png',
+  '/leagues/elite-olimpo.png',
 ];
 
 export function leagueEmblem(categoryIndex = 0) {

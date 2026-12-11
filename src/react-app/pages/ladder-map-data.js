@@ -3,18 +3,19 @@ import { mapLeagueOptions } from './ladder-league-options.js';
 
 // Percentages of the panorama, aligned to the golden trail in the image.
 const overviewPositions = [
-  { label: 5.4, anchor: [34.3, 69] },
-  { label: 8.1, anchor: [49.4, 57] },
-  { label: 8.1, anchor: [47.4, 43] },
-  { label: 8.1, anchor: [68.3, 30] },
+  [34.3, 69],
+  [49.4, 57],
+  [47.4, 43],
+  [68.3, 30],
 ];
 
 export const mapLeagues = mapLeagueOptions.map((league, index) => {
   const checkpoints = ranks.filter((rank) => rank.categoryIndex === index);
   return {
-    ...overviewPositions[index],
+    anchor: overviewPositions[index],
     ...league,
     checkpoints,
+    prizeMinimum: checkpoints[0].minimum,
     start: index === 0 ? 0 : checkpoints[0].minimum,
     end: ranks.find((rank) => rank.categoryIndex === index + 1)?.minimum,
   };

@@ -20,12 +20,12 @@
 }
 .react-ladder-zoom-scroll:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 3px; }
 .react-ladder-zoom-scene {
-  --zoom-violet: #d8bbff;
-  --zoom-route-outline: #38235b;
-  --zoom-violet-deep: #38235b;
+  --zoom-metal: #e0d3bf;
+  --zoom-route-outline: #292724;
+  --zoom-metal-surface: #292724;
   --zoom-gold: #efd08c;
-  --zoom-surface: #151c2aed;
-  --zoom-prize-surface: #181e2a;
+  --zoom-surface: #201f1ded;
+  --zoom-prize-surface: #242321;
   position: relative;
   isolation: isolate;
   min-width: 790px;
@@ -34,18 +34,18 @@
   background: var(--site-bg);
 }
 html[data-theme="light"] .react-ladder-zoom-scene {
-  --zoom-violet: #6242a4;
-  --zoom-route-outline: #fdf5ff;
-  --zoom-violet-deep: #efe7ff;
+  --zoom-metal: #665540;
+  --zoom-route-outline: #fbf8f0;
+  --zoom-metal-surface: #eee7d9;
   --zoom-gold: #875d23;
   --zoom-surface: #fdfaf4ef;
   --zoom-prize-surface: #fffaf1;
 }
 .react-ladder-zoom-terrain, .react-ladder-zoom-lines { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-.react-ladder-zoom-terrain { mask-image: radial-gradient(ellipse 77% 88% at 51% 50%, black 65%, transparent 100%); }
+.react-ladder-zoom-terrain { filter: grayscale(1) sepia(.12); mask-image: radial-gradient(ellipse 77% 88% at 51% 50%, black 65%, transparent 100%); }
 .react-ladder-zoom-lines { overflow: visible; fill: none; }
 .react-ladder-zoom-prize-link { stroke: var(--zoom-gold); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.react-ladder-zoom-player-link { stroke: var(--zoom-violet); stroke-width: 1; opacity: .65; }
+.react-ladder-zoom-player-link { stroke: var(--zoom-metal); stroke-width: 1; opacity: .65; }
 
 .react-ladder-zoom-milestone {
   position: absolute;
@@ -62,11 +62,11 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   place-items: center;
   width: clamp(32px, 3.6cqw, 49px);
   aspect-ratio: 1;
-  border: 2px solid var(--zoom-violet);
+  border: 2px solid var(--zoom-metal);
   border-radius: 50%;
-  background: var(--zoom-violet-deep);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zoom-violet) 24%, transparent), 0 4px 11px #100b2647;
-  color: var(--zoom-violet);
+  background: var(--zoom-metal-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zoom-metal) 24%, transparent), 0 4px 11px #100b2647;
+  color: var(--zoom-metal);
   font-size: clamp(.84rem, 1.85cqw, 1.35rem);
   line-height: 1;
 }
@@ -96,6 +96,7 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   box-shadow: 0 9px 28px #2320364a, 0 0 18px color-mix(in srgb, var(--zoom-gold) 22%, transparent);
 }
 .react-ladder-zoom-prize > span { font-size: clamp(.59rem, .9cqw, .72rem); font-weight: 750; color: var(--zoom-gold); text-transform: uppercase; letter-spacing: .065em; }
+.react-ladder-zoom-prize > small { color: var(--site-muted); font-size: .72rem; }
 .react-ladder-zoom-prize > strong { font-size: clamp(.83rem, 1.66cqw, 1.3rem); line-height: 1.14; overflow-wrap: anywhere; }
 .react-ladder-zoom-prize > div { position: relative; margin-top: 4px; aspect-ratio: 1.12; }
 .react-ladder-zoom-prize img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
@@ -127,9 +128,9 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   width: 10px;
   height: 10px;
   box-sizing: border-box;
-  border: 2px solid var(--zoom-violet);
+  border: 2px solid var(--zoom-metal);
   border-radius: 50%;
-  background: var(--zoom-violet-deep);
+  background: var(--zoom-metal-surface);
   box-shadow: 0 0 0 1px var(--zoom-route-outline);
 }
 .react-ladder-zoom-player-card {
@@ -165,7 +166,7 @@ html[data-theme="light"] .react-ladder-zoom-scene {
   font-weight: 800;
 }
 .react-ladder-zoom-player:is(.is-current, .is-selected) .react-ladder-zoom-player-card { border-color: var(--zoom-gold); }
-.react-ladder-zoom-player:focus-visible .react-ladder-zoom-player-card { outline: 2px solid var(--zoom-violet); outline-offset: 3px; }
+.react-ladder-zoom-player:focus-visible .react-ladder-zoom-player-card { outline: 2px solid var(--zoom-metal); outline-offset: 3px; }
 
 @media (max-width: 900px) {
   .react-ladder-zoom-swipe { display: block; }

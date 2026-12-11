@@ -74,6 +74,7 @@ function ZoomReward({ league, prize, style }) {
       <strong>{prize.title}</strong>
       <div><img src={prize.imageUrl} alt="" decoding="async" /></div>
     </> : <strong>Por anunciar</strong>}
+    <small>Meta de ascenso · {formatPoints.format(league.prizeMinimum)} PP</small>
   </aside>;
 }
 

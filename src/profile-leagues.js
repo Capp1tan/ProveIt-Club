@@ -3,6 +3,7 @@ import {avatarUrl} from './auth-client.js';
 import {badgeElements,decorateAvatar} from './badges.js';
 import {socialLinks} from './profile-components.js';
 import {leagueEmblem} from './league-emblems.js';
+import {ranks} from '../shared/league-ranks';
 import '../leagues.css';
 
 const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
@@ -52,7 +53,7 @@ export function profileProgress(profile,{own=false}={}){
    identity.append(label);card.append(identity);
    const experience=node('div','','league-experience');
    if(!data.rank){
-    experience.append(node('p','Competí para desbloquear ligas y recompensas.'),node('small','Completá tu primer torneo válido para obtener tu primera liga. Los logros son la primera recompensa; los premios reales se anunciarán por separado.'));
+    experience.append(node('p','Competí para desbloquear ligas y recompensas.'),node('small','Sumá '+ranks[0].minimum+' PP para entrar a Principiante y alcanzar la meta del primer premio.'));
     const explore=node('a','Buscar torneos ↗','league-action');explore.href=clubPath('/torneos.html');experience.append(explore);
    }else{
     experience.append(node('h3','PP · ProveIt Points'));
